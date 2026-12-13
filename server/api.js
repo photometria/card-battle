@@ -1,0 +1,165 @@
+const http = require("node:http");
+const path = require("node:path");
+const { randomBytes, randomUUID, scrypt, timingSafeEqual } = require("node:crypto");
+const { promisify } = require("node:util");
+const { createProgressionStore, CATALOG } = require("./progression");
+
+const deriveKey = promisify(scrypt);
+const sessionLength = 8 * 60 * 60;
+const cardBacks = ["navy", "copper"];
+
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function readBody(request) {
+  if (request.headers["content-type"]?.split(";")[0] !== "application/json") {
+    throw new RequestError(415, "Send application/json.");
+  }
+
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size <= 4096) chunks.push(chunk);
+  }
+  if (size > 4096) throw new RequestError(413, "Request is too large.");
+
+  try {
+    const body = JSON.parse(Buffer.concat(chunks));
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
+    return body;
+  } catch {
+    throw new RequestError(400, "Send a JSON object.");
+  }
+}
+
+function send(response, status, body) {
+  response.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  response.end(JSON.stringify(body));
+}
+
+function createServer(store, { secureCookies = false } = {}) {
+  const sessions = new Map();
+  const cookieOptions = "; Path=/; HttpOnly; SameSite=Strict" +
+    (secureCookies ? "; Secure" : "");
+  let pendingHashes = 0;
+
+  async function hashPassword(password, salt) {
+    if (pendingHashes >= 4) throw new RequestError(503, "Try again shortly.");
+    pendingHashes++;
+    try {
+      return await deriveKey(password, salt, 64, {
+        N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024
+      });
+    } finally {
+      pendingHashes--;
+    }
+  }
+
+  return http.createServer(async (request, response) => {
+    const route = request.method + " " + request.url.split("?")[0];
+    const token = request.headers.cookie?.match(/(?:^|;\s*)card_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const now = Date.now();
+    for (const [key, session] of sessions) {
+      if (session.expires <= now) sessions.delete(key);
+    }
+
+    try {
+      if (route === "POST /api/signup" || route === "POST /api/login") {
+        const signup = route === "POST /api/signup";
+        const { username, password, cardBack } = await readBody(request);
+        if (typeof username !== "string" || typeof password !== "string" ||
+            !/^[A-Za-z0-9_-]{1,32}$/.test(username.trim()) ||
+            password.length < 1 || password.length > 128) {
+          throw new RequestError(400, "Enter a valid username and password.");
+        }
+
+        let player;
+        if (signup) {
+          if (!cardBacks.includes(cardBack)) throw new RequestError(400, "Choose a starter card back.");
+          const salt = randomBytes(16).toString("hex");
+          const hash = await hashPassword(password, salt);
+          try {
+            player = store.createPlayer(randomUUID(), username, cardBack, {
+              salt, hash: hash.toString("hex")
+            });
+          } catch (error) {
+            if (error.message === "Player already exists.") {
+              throw new RequestError(409, "Username is already taken.");
+            }
+            throw error;
+          }
+        } else {
+          const login = store.findLogin(username);
+          const hash = await hashPassword(password, login?.salt ?? "0".repeat(32));
+          if (!login || !timingSafeEqual(hash, Buffer.from(login.hash, "hex"))) {
+            throw new RequestError(401, "Incorrect username or password.");
+          }
+          player = store.getPlayer(login.id);
+        }
+
+        sessions.delete(token);
+        const newToken = randomBytes(32).toString("hex");
+        sessions.set(newToken, { playerId: player.id, expires: Date.now() + sessionLength * 1000 });
+        response.setHeader("Set-Cookie", "card_session=" + newToken + cookieOptions +
+          "; Max-Age=" + sessionLength);
+        return send(response, signup ? 201 : 200, player);
+      }
+
+      const session = sessions.get(token);
+      if (!session) throw new RequestError(401, "Please sign in.");
+      const { playerId } = session;
+
+      if (route === "POST /api/logout") {
+        store.savePlayer(playerId);
+        sessions.delete(token);
+        response.setHeader("Set-Cookie", "card_session=" + cookieOptions + "; Max-Age=0");
+        return send(response, 200, { signedOut: true });
+      }
+      if (route === "GET /api/account") return send(response, 200, store.getPlayer(playerId));
+      if (route === "GET /api/leaderboard") return send(response, 200, store.getLeaderboard());
+      if (route === "GET /api/store") {
+        return send(response, 200, { balance: store.getPlayer(playerId).balance, items: CATALOG });
+      }
+      if (route === "POST /api/purchase" || route === "POST /api/cosmetic") {
+        const { itemId, enabled } = await readBody(request);
+        let player;
+        try {
+          player = route === "POST /api/purchase"
+            ? store.buyItem(playerId, itemId)
+            : store.setCosmetic(playerId, itemId, enabled);
+        } catch (error) {
+          if (["Store item not found.", "You already own this item.", "Insufficient credits.",
+            "Use an on or off setting.", "You do not own this item."].includes(error.message)) {
+            throw new RequestError(400, error.message);
+          }
+          throw error;
+        }
+        return send(response, 200, player);
+      }
+
+      throw new RequestError(404, "Route not found.");
+    } catch (error) {
+      if (error instanceof RequestError) return send(response, error.status, { error: error.message });
+      console.error(error);
+      return send(response, 500, { error: "The server could not complete the request." });
+    }
+  });
+}
+
+if (require.main === module) {
+  const store = createProgressionStore(path.join(__dirname, "data", "progression.json"));
+  const port = Number(process.env.PORT || 3000);
+  createServer(store, { secureCookies: process.env.NODE_ENV === "production" }).listen(port, () => {
+    console.log("Card Battle API listening on port " + port);
+  });
+}
+
+module.exports = { createServer };
