@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Card Battle</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Card Battle</h1>
+      <nav id="session-nav" aria-label="Session" hidden>
+        <button type="button" data-view="menu">Main menu</button>
+        <button type="button" id="logout">Log out</button>
+      </nav>
+    </header>
+    <p id="error" role="alert" hidden></p>
+
+    <section id="login" aria-labelledby="login-title">
+      <h2 id="login-title" tabindex="-1">Sign in</h2>
+      <form id="login-form">
+        <label>Username <input name="username" autocomplete="username" required maxlength="32"></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label class="check"><input name="remember" type="checkbox"> Remember username</label>
+        <button>Log in</button>
+      </form>
+      <button type="button" data-view="signup">Create an account</button>
+    </section>
+
+    <section id="signup" aria-labelledby="signup-title" hidden>
+      <h2 id="signup-title" tabindex="-1">Create an account</h2>
+      <form id="signup-form">
+        <label>Username <input name="username" autocomplete="username" required maxlength="32"></label>
+        <label>Password <input name="password" type="password" autocomplete="new-password" required maxlength="128"></label>
+        <label>Starter card back
+          <select name="cardBack" required>
+            <option value="">Choose a card back</option>
+            <option value="navy">Navy</option>
+            <option value="copper">Copper</option>
+          </select>
+        </label>
+        <button>Create account</button>
+      </form>
+      <button type="button" data-view="login">Back to sign in</button>
+    </section>
+
+    <section id="menu" aria-labelledby="menu-title" hidden>
+      <h2 id="menu-title" tabindex="-1">Main menu</h2>
+      <div class="menu-grid">
+        <button type="button" disabled>Computer Battle</button>
+        <button type="button" disabled>Live Battle</button>
+        <button type="button" data-view="leaderboard">Leaderboards</button>
+        <button type="button" data-view="account">Account details</button>
+        <button type="button" data-view="inventory">Inventory</button>
+        <button type="button" data-view="shop">Store</button>
+      </div>
+      <p class="muted">Battle modes are in development.</p>
+    </section>
+
+    <section id="account" aria-labelledby="account-title" hidden>
+      <h2 id="account-title" tabindex="-1">Account details</h2>
+      <dl id="account-data"></dl>
+    </section>
+
+    <section id="leaderboard" aria-labelledby="leaderboard-title" hidden>
+      <h2 id="leaderboard-title" tabindex="-1">Leaderboards</h2>
+      <table>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Username</th><th scope="col">Wins</th></tr></thead>
+        <tbody id="rankings"></tbody>
+      </table>
+    </section>
+
+    <section id="inventory" aria-labelledby="inventory-title" hidden>
+      <h2 id="inventory-title" tabindex="-1">Inventory</h2>
+      <p id="starter"></p>
+      <div id="owned-items"></div>
+    </section>
+
+    <section id="shop" aria-labelledby="shop-title" hidden>
+      <h2 id="shop-title" tabindex="-1">Store</h2>
+      <p id="balance" role="status"></p>
+      <div id="store-items"></div>
+    </section>
+  </main>
+</body>
+</html>

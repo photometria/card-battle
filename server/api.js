@@ -1,5 +1,6 @@
 const http = require("node:http");
 const path = require("node:path");
+const { readFile } = require("node:fs/promises");
 const { randomBytes, randomUUID, scrypt, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
 const { createProgressionStore, CATALOG } = require("./progression");
@@ -7,6 +8,11 @@ const { createProgressionStore, CATALOG } = require("./progression");
 const deriveKey = promisify(scrypt);
 const sessionLength = 8 * 60 * 60;
 const cardBacks = ["navy", "copper"];
+const publicFiles = new Map([
+  ["GET /", ["index.html", "text/html"]],
+  ["GET /app.js", ["app.js", "text/javascript"]],
+  ["GET /style.css", ["style.css", "text/css"]]
+]);
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -72,6 +78,14 @@ function createServer(store, { secureCookies = false } = {}) {
     }
 
     try {
+      const asset = publicFiles.get(route);
+      if (asset) {
+        const [filename, contentType] = asset;
+        const contents = await readFile(path.join(__dirname, "..", "public", filename));
+        response.writeHead(200, { "Content-Type": contentType + "; charset=utf-8" });
+        return response.end(contents);
+      }
+
       if (route === "POST /api/signup" || route === "POST /api/login") {
         const signup = route === "POST /api/signup";
         const { username, password, cardBack } = await readBody(request);
