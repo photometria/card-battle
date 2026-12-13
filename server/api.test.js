@@ -31,6 +31,12 @@ test("account sessions protect and restore progression", async t => {
     });
   }
 
+  const page = await fetch(base);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /id="login-form"/);
+  assert.equal((await fetch(base + "/app.js")).status, 200);
+  assert.equal((await fetch(base + "/style.css")).status, 200);
+  assert.notEqual((await fetch(base + "/server/data/progression.json")).status, 200);
   assert.equal((await request("account")).status, 401);
   const signup = await request("signup", {
     body: { username: "Ada", password: "test-only-passphrase", cardBack: "navy" }
