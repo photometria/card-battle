@@ -45,10 +45,11 @@ function createProgressionStore(filePath) {
 
   function profile(data, player) {
     const rank = rankPlayers(data).find(entry => entry.id === player.id).rank;
-    return { ...player, rank };
+    const { credentials, ...publicPlayer } = player;
+    return { ...publicPlayer, rank };
   }
 
-  function createPlayer(playerId, username, cardBack) {
+  function createPlayer(playerId, username, cardBack, credentials) {
     if (![playerId, username, cardBack].every(value =>
       typeof value === "string" && value.trim() !== "")) {
       throw new Error("A player ID, username, and starter card back are required.");
@@ -69,9 +70,23 @@ function createProgressionStore(filePath) {
       inventory: []
     };
 
+    if (credentials) player.credentials = credentials;
     data.players.push(player);
     save(data);
     return profile(data, player);
+  }
+
+  function findLogin(username) {
+    const player = read().players.find(entry =>
+      entry.username.toLowerCase() === username.trim().toLowerCase());
+    if (!player?.credentials) return null;
+    return { id: player.id, ...player.credentials };
+  }
+
+  function savePlayer(playerId) {
+    const data = read();
+    findPlayer(data, playerId);
+    save(data);
   }
 
   function getPlayer(playerId) {
@@ -140,7 +155,7 @@ function createProgressionStore(filePath) {
     }));
   }
 
-  return { createPlayer, getPlayer, recordWin, buyItem, setCosmetic, getLeaderboard };
+  return { createPlayer, findLogin, savePlayer, getPlayer, recordWin, buyItem, setCosmetic, getLeaderboard };
 }
 
 module.exports = { createProgressionStore, WIN_REWARD, CATALOG };
