@@ -50,13 +50,26 @@
       <h2 id="menu-title" tabindex="-1">Main menu</h2>
       <div class="menu-grid">
         <button type="button" disabled>Computer Battle</button>
-        <button type="button" disabled>Live Battle</button>
+        <button type="button" data-view="lobby">Live Battle</button>
         <button type="button" data-view="leaderboard">Leaderboards</button>
         <button type="button" data-view="account">Account details</button>
         <button type="button" data-view="inventory">Inventory</button>
         <button type="button" data-view="shop">Store</button>
       </div>
-      <p class="muted">Battle modes are in development.</p>
+      <p class="muted">Computer Battle is in development.</p>
+    </section>
+
+    <section id="lobby" aria-labelledby="lobby-title" hidden>
+      <h2 id="lobby-title" tabindex="-1">Live Battle lobby</h2>
+      <p id="room-status" role="status"></p>
+      <div id="room-actions">
+        <form id="join-room">
+          <label>Invite code <input name="code" required maxlength="8" autocomplete="off"></label>
+          <button>Join room</button>
+        </form>
+        <button type="button" id="create-room">Create room</button>
+      </div>
+      <button type="button" id="leave-room" hidden>Leave room</button>
     </section>
 
     <section id="account" aria-labelledby="account-title" hidden>
