@@ -75,6 +75,28 @@ test("account sessions protect and restore progression", async t => {
   const opponentCookie = opponent.headers.get("set-cookie").split(";")[0];
   const joined = await request("lobby/join", { cookie: opponentCookie, body: { code: room.code } });
   assert.deepEqual((await joined.json()).room.players, ["Ada", "Robin"]);
+  assert.equal((await request("lobby/ready", {
+    cookie: firstCookie, body: { code: room.code, ready: "yes" }
+  })).status, 400);
+  assert.equal((await request("lobby/ready", {
+    cookie: firstCookie, body: { code: room.code === "00000000" ? "11111111" : "00000000", ready: true }
+  })).status, 409);
+  const ready = await request("lobby/ready", {
+    cookie: firstCookie, body: { code: room.code, ready: true }
+  });
+  assert.equal(ready.status, 200);
+  assert.deepEqual((await ready.json()).room.readyPlayers, ["Ada"]);
+  const both = await request("lobby/ready", {
+    cookie: opponentCookie, body: { code: room.code, ready: true }
+  });
+  assert.equal((await both.json()).room.bothReady, true);
+  const polled = await request("lobby", { cookie: firstCookie });
+  assert.deepEqual((await polled.json()).room.readyPlayers, ["Ada", "Robin"]);
+  const unready = await request("lobby/ready", {
+    cookie: firstCookie, body: { code: room.code, ready: false }
+  });
+  assert.equal((await unready.json()).room.bothReady, false);
+
   const left = await request("lobby/leave", { method: "POST", cookie: opponentCookie });
   assert.equal(left.status, 200);
   const status = await request("lobby", { cookie: firstCookie });

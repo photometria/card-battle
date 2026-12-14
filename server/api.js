@@ -141,6 +141,16 @@ function createServer(store, { secureCookies = false } = {}) {
         return send(response, 200, { signedOut: true });
       }
       if (route === "GET /api/lobby") return send(response, 200, lobby.status(playerId));
+      if (route === "POST /api/lobby/ready") {
+        const { code, ready } = await readBody(request);
+        if (typeof code !== "string" || !/^[A-F0-9]{8}$/.test(code) || typeof ready !== "boolean") {
+          throw new RequestError(400, "Send the room code and a ready choice.");
+        }
+        if (sessions.get(token) !== session) throw new RequestError(401, "Please sign in.");
+        const result = lobby.setReady(playerId, code, ready);
+        if (result.error) throw new RequestError(409, result.error);
+        return send(response, 200, result);
+      }
       if (route === "POST /api/lobby/leave") return send(response, 200, lobby.leave(playerId));
       if (route === "POST /api/lobby/create" || route === "POST /api/lobby/join") {
         let code;
