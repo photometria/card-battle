@@ -64,6 +64,22 @@ test("account sessions protect and restore progression", async t => {
   assert.deepEqual(await (await request("leaderboard", { cookie: firstCookie })).json(),
     [{ rank: 1, username: "Ada", wins: 2 }]);
 
+  assert.equal((await request("lobby")).status, 401);
+  const created = await request("lobby/create", { method: "POST", cookie: firstCookie });
+  assert.equal(created.status, 200);
+  const { room } = await created.json();
+  const opponent = await request("signup", {
+    body: { username: "Robin", password: "test-only-passphrase", cardBack: "copper" }
+  });
+  assert.equal(opponent.status, 201);
+  const opponentCookie = opponent.headers.get("set-cookie").split(";")[0];
+  const joined = await request("lobby/join", { cookie: opponentCookie, body: { code: room.code } });
+  assert.deepEqual((await joined.json()).room.players, ["Ada", "Robin"]);
+  const left = await request("lobby/leave", { method: "POST", cookie: opponentCookie });
+  assert.equal(left.status, 200);
+  const status = await request("lobby", { cookie: firstCookie });
+  assert.deepEqual(await status.json(), { room: null, reason: "Robin left the lobby." });
+
   assert.equal((await request("logout", { method: "POST", cookie: firstCookie })).status, 200);
   assert.equal((await request("account", { cookie: firstCookie })).status, 401);
   assert.equal((await request("login", { body: { username: "Ada", password: "wrong" } })).status, 401);

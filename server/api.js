@@ -4,6 +4,7 @@ const { readFile } = require("node:fs/promises");
 const { randomBytes, randomUUID, scrypt, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
 const { createProgressionStore, CATALOG } = require("./progression");
+const { createLobby } = require("./lobby");
 
 const deriveKey = promisify(scrypt);
 const sessionLength = 8 * 60 * 60;
@@ -53,6 +54,7 @@ function send(response, status, body) {
 
 function createServer(store, { secureCookies = false } = {}) {
   const sessions = new Map();
+  const lobby = createLobby();
   const cookieOptions = "; Path=/; HttpOnly; SameSite=Strict" +
     (secureCookies ? "; Secure" : "");
   let pendingHashes = 0;
@@ -133,9 +135,26 @@ function createServer(store, { secureCookies = false } = {}) {
 
       if (route === "POST /api/logout") {
         store.savePlayer(playerId);
+        lobby.leave(playerId);
         sessions.delete(token);
         response.setHeader("Set-Cookie", "card_session=" + cookieOptions + "; Max-Age=0");
         return send(response, 200, { signedOut: true });
+      }
+      if (route === "GET /api/lobby") return send(response, 200, lobby.status(playerId));
+      if (route === "POST /api/lobby/leave") return send(response, 200, lobby.leave(playerId));
+      if (route === "POST /api/lobby/create" || route === "POST /api/lobby/join") {
+        let code;
+        if (route.endsWith("/join")) {
+          const body = await readBody(request);
+          if (typeof body.code !== "string" || !/^[A-F0-9]{8}$/i.test(body.code.trim())) {
+            throw new RequestError(400, "Enter an eight-character room code.");
+          }
+          code = body.code.trim().toUpperCase();
+        }
+        if (sessions.get(token) !== session) throw new RequestError(401, "Please sign in.");
+        const result = lobby.enter(store.getPlayer(playerId), code);
+        if (result.error) throw new RequestError(409, result.error);
+        return send(response, 200, result);
       }
       if (route === "GET /api/account") return send(response, 200, store.getPlayer(playerId));
       if (route === "GET /api/leaderboard") return send(response, 200, store.getLeaderboard());

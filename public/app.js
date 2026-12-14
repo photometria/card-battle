@@ -7,6 +7,30 @@ const rememberKey = "card-battle-remember";
 const usernameKey = "card-battle-username";
 let player = null;
 let pending = false;
+let currentView = "login";
+let lobbyRoom = null;
+let lobbyVersion = 0;
+
+function renderLobby(result) {
+  lobbyVersion++;
+  lobbyRoom = result.room;
+  document.querySelector("#room-actions").hidden = Boolean(lobbyRoom);
+  document.querySelector("#leave-room").hidden = !lobbyRoom;
+  let message = result.reason || "Create a room or enter an invite code.";
+  if (lobbyRoom) {
+    const players = lobbyRoom.players.join(" and ");
+    const detail = lobbyRoom.players.length === 1
+      ? "Waiting for a second player."
+      : "Both players joined. Card play is in development.";
+    message = "Room " + lobbyRoom.code + " · " + players + " · " + detail;
+  }
+  const status = document.querySelector("#room-status");
+  if (status.textContent !== message) status.textContent = message;
+}
+
+async function leaveLobby() {
+  renderLobby(await request("lobby/leave", undefined, "POST"));
+}
 
 function updateRememberedUsername() {
   localStorage.setItem(rememberKey, String(login.elements.remember.checked));
@@ -27,6 +51,7 @@ function restoreLoginForm() {
 }
 
 function showView(name) {
+  currentView = name;
   for (const view of views) view.hidden = view.id !== name;
   sessionNav.hidden = player === null;
   document.querySelector("#" + name + "-title").focus();
@@ -132,6 +157,8 @@ function updateBalance() {
 }
 
 async function openView(name) {
+  if (currentView === "lobby" && name !== "lobby") await leaveLobby();
+  if (name === "lobby") renderLobby(await request("lobby"));
   if (name === "login") restoreLoginForm();
   if (name === "account") {
     player = await request("account");
@@ -185,9 +212,47 @@ for (const button of document.querySelectorAll("[data-view]")) {
   button.addEventListener("click", () => run(() => openView(button.dataset.view)));
 }
 
+document.querySelector("#create-room").addEventListener("click", () => run(async () => {
+  renderLobby(await request("lobby/create", undefined, "POST"));
+  document.querySelector("#leave-room").focus();
+}));
+
+document.querySelector("#join-room").addEventListener("submit", event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  run(async () => {
+    renderLobby(await request("lobby/join", { code: form.elements.code.value }));
+    form.reset();
+    document.querySelector("#leave-room").focus();
+  });
+});
+
+document.querySelector("#leave-room").addEventListener("click", () => run(async () => {
+  await leaveLobby();
+  document.querySelector("#create-room").focus();
+}));
+
+async function checkLobby() {
+  const version = lobbyVersion;
+  if (currentView === "lobby" && lobbyRoom && !pending) {
+    try {
+      const result = await request("lobby");
+      if (currentView === "lobby" && lobbyVersion === version && !pending) renderLobby(result);
+    } catch {
+      if (currentView === "lobby" && lobbyVersion === version && !pending) {
+        document.querySelector("#room-status").textContent = "Connection interrupted. Retrying…";
+      }
+    }
+  }
+  setTimeout(checkLobby, 2000);
+}
+
+setTimeout(checkLobby, 2000);
+
 document.querySelector("#logout").addEventListener("click", () => run(async () => {
   await request("logout", undefined, "POST");
   player = null;
+  renderLobby({ room: null });
   restoreLoginForm();
   showView("login");
 }));
