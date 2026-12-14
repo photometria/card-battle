@@ -102,6 +102,20 @@ test("account sessions protect and restore progression", async t => {
   const status = await request("lobby", { cookie: firstCookie });
   assert.deepEqual(await status.json(), { room: null, reason: "Robin left the lobby." });
 
+  assert.equal((await request("computer/start", { method: "POST" })).status, 401);
+  const computer = await request("computer/start", { method: "POST", cookie: firstCookie });
+  assert.equal(computer.status, 200);
+  const battle = await computer.json();
+  const blockedRoom = await request("lobby/create", { method: "POST", cookie: firstCookie });
+  assert.equal(blockedRoom.status, 409);
+  const played = await request("computer/play", {
+    cookie: firstCookie, body: { id: battle.id, turn: battle.turn, card: battle.hand[0] }
+  });
+  assert.equal(played.status, 200);
+  assert.equal((await played.json()).reveal.you, battle.hand[0]);
+  assert.equal((await request("computer/leave", { method: "POST", cookie: firstCookie })).status, 200);
+
+
   assert.equal((await request("logout", { method: "POST", cookie: firstCookie })).status, 200);
   assert.equal((await request("account", { cookie: firstCookie })).status, 401);
   assert.equal((await request("login", { body: { username: "Ada", password: "wrong" } })).status, 401);

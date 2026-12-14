@@ -166,7 +166,52 @@ function updateBalance() {
   document.querySelector("#balance").textContent = player.balance + " credits available";
 }
 
+function renderBattle(battle) {
+  const { scores, round, role, first, reveal, hand, finished, winner } = battle;
+  document.querySelector("#battle-score").textContent =
+    "You " + scores.player1 + " · Computer " + scores.player2;
+  const turn = document.querySelector("#battle-turn");
+  turn.textContent = finished ? "" : "Round " + round + " of 12 · You are " + role +
+    " · " + (first === "you" ? "Choose your card first." : "Computer locked in. Choose your card.");
+
+  const result = document.querySelector("#battle-result");
+  const revealText = reveal
+    ? "Round " + reveal.round + " reveal: you played " + reveal.you + ", computer played " +
+      reveal.computer + ". " + (reveal.winner === "draw" ? "Draw." :
+        reveal.winner === "you" ? "You won the reveal." : "Computer won the reveal.")
+    : "";
+  const outcome = winner === "player1" ? "You won and earned credits." :
+    winner === "player2" ? "Computer wins the match." : "The match is a draw.";
+  result.textContent = finished ? outcome + " " + revealText : revealText;
+
+  const cards = document.querySelector("#battle-hand");
+  cards.replaceChildren();
+  for (const [index, card] of hand.entries()) {
+    const button = element("button", card);
+    button.type = "button";
+    button.setAttribute("aria-label", "Play " + card + ", card " + (index + 1));
+    button.addEventListener("click", () => run(async () => {
+      const next = await request("computer/play", { id: battle.id, turn: battle.turn, card });
+      renderBattle(next);
+      (next.finished ? document.querySelector("#battle-replay") : cards.firstElementChild)?.focus();
+    }));
+    cards.append(button);
+  }
+  document.querySelector("#battle-replay").hidden = !finished;
+}
+
+async function startComputerBattle() {
+  renderBattle(await request("computer/start", undefined, "POST"));
+  showView("computer");
+}
+
+document.querySelector("#battle-replay").addEventListener("click", () => run(startComputerBattle));
+
 async function openView(name) {
+  if (currentView === "computer" && name !== "computer") {
+    await request("computer/leave", undefined, "POST");
+  }
+  if (name === "computer") return startComputerBattle();
   if (currentView === "lobby" && name !== "lobby") await leaveLobby();
   if (name === "lobby") renderLobby(await request("lobby"));
   if (name === "login") restoreLoginForm();

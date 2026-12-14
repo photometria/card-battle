@@ -49,14 +49,22 @@
     <section id="menu" aria-labelledby="menu-title" hidden>
       <h2 id="menu-title" tabindex="-1">Main menu</h2>
       <div class="menu-grid">
-        <button type="button" disabled>Computer Battle</button>
+        <button type="button" data-view="computer">Computer Battle</button>
         <button type="button" data-view="lobby">Live Battle</button>
         <button type="button" data-view="leaderboard">Leaderboards</button>
         <button type="button" data-view="account">Account details</button>
         <button type="button" data-view="inventory">Inventory</button>
         <button type="button" data-view="shop">Store</button>
       </div>
-      <p class="muted">Computer Battle is in development.</p>
+    </section>
+
+    <section id="computer" aria-labelledby="computer-title" hidden>
+      <h2 id="computer-title" tabindex="-1">Computer Battle</h2>
+      <p id="battle-score"></p>
+      <p id="battle-result" role="status"></p>
+      <p id="battle-turn"></p>
+      <div id="battle-hand" class="menu-grid" aria-label="Your hand"></div>
+      <button type="button" id="battle-replay" hidden>Play again</button>
     </section>
 
     <section id="lobby" aria-labelledby="lobby-title" hidden>

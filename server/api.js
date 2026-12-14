@@ -5,6 +5,7 @@ const { randomBytes, randomUUID, scrypt, timingSafeEqual } = require("node:crypt
 const { promisify } = require("node:util");
 const { createProgressionStore, CATALOG } = require("./progression");
 const { createLobby } = require("./lobby");
+const { createComputerBattles } = require("./computer-battle");
 
 const deriveKey = promisify(scrypt);
 const sessionLength = 8 * 60 * 60;
@@ -55,6 +56,7 @@ function send(response, status, body) {
 function createServer(store, { secureCookies = false } = {}) {
   const sessions = new Map();
   const lobby = createLobby();
+  const computerBattles = createComputerBattles(store);
   const cookieOptions = "; Path=/; HttpOnly; SameSite=Strict" +
     (secureCookies ? "; Secure" : "");
   let pendingHashes = 0;
@@ -136,9 +138,29 @@ function createServer(store, { secureCookies = false } = {}) {
       if (route === "POST /api/logout") {
         store.savePlayer(playerId);
         lobby.leave(playerId);
+        computerBattles.leave(playerId);
         sessions.delete(token);
         response.setHeader("Set-Cookie", "card_session=" + cookieOptions + "; Max-Age=0");
         return send(response, 200, { signedOut: true });
+      }
+      if (route === "POST /api/computer/start") {
+        if (lobby.status(playerId).room) throw new RequestError(409, "Leave your live room first.");
+        return send(response, 200, computerBattles.start(playerId));
+      }
+      if (route === "POST /api/computer/leave") {
+        computerBattles.leave(playerId);
+        return send(response, 200, { left: true });
+      }
+      if (route === "POST /api/computer/play") {
+        const move = await readBody(request);
+        if (sessions.get(token) !== session) throw new RequestError(401, "Please sign in.");
+        if (typeof move.id !== "string" || !Number.isInteger(move.turn) ||
+            move.turn < 0 || typeof move.card !== "string") {
+          throw new RequestError(400, "Select a card to play.");
+        }
+        const result = computerBattles.play(playerId, move);
+        if (result.error) throw new RequestError(409, result.error);
+        return send(response, 200, result);
       }
       if (route === "GET /api/lobby") return send(response, 200, lobby.status(playerId));
       if (route === "POST /api/lobby/ready") {
@@ -162,6 +184,7 @@ function createServer(store, { secureCookies = false } = {}) {
           code = body.code.trim().toUpperCase();
         }
         if (sessions.get(token) !== session) throw new RequestError(401, "Please sign in.");
+        if (computerBattles.active(playerId)) throw new RequestError(409, "Leave your computer match first.");
         const result = lobby.enter(store.getPlayer(playerId), code);
         if (result.error) throw new RequestError(409, result.error);
         return send(response, 200, result);
@@ -200,7 +223,7 @@ function createServer(store, { secureCookies = false } = {}) {
 if (require.main === module) {
   const store = createProgressionStore(path.join(__dirname, "data", "progression.json"));
   const port = Number(process.env.PORT || 3000);
-  createServer(store, { secureCookies: process.env.NODE_ENV === "production" }).listen(port, () => {
+  createServer(store, { secureCookies: process.env.NODE_ENV === "production" }).listen(port, "0.0.0.0", () => {
     console.log("Card Battle API listening on port " + port);
   });
 }

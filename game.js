@@ -117,3 +117,4 @@ function playMatchCards(match, player1Card, player2Card) {
   return winningSide;
 }
 
+module.exports = { createMatch, playMatchCards };
