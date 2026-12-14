@@ -15,14 +15,24 @@ function renderLobby(result) {
   lobbyVersion++;
   lobbyRoom = result.room;
   document.querySelector("#room-actions").hidden = Boolean(lobbyRoom);
-  document.querySelector("#leave-room").hidden = !lobbyRoom;
+  document.querySelector("#room-controls").hidden = !lobbyRoom;
   let message = result.reason || "Create a room or enter an invite code.";
   if (lobbyRoom) {
-    const players = lobbyRoom.players.join(" and ");
-    const detail = lobbyRoom.players.length === 1
-      ? "Waiting for a second player."
-      : "Both players joined. Card play is in development.";
-    message = "Room " + lobbyRoom.code + " · " + players + " · " + detail;
+    document.querySelector("#room-code").textContent = lobbyRoom.code;
+    const readyButton = document.querySelector("#ready-room");
+    readyButton.disabled = lobbyRoom.players.length < 2;
+    readyButton.setAttribute("aria-pressed", String(lobbyRoom.youReady));
+    const players = document.querySelector("#room-players");
+    const labels = lobbyRoom.players.map(name =>
+      name + (lobbyRoom.readyPlayers.includes(name) ? " — Ready" : " — Not ready"));
+    if (Array.from(players.children, item => item.textContent).join("\n") !== labels.join("\n")) {
+      players.replaceChildren(...labels.map(label => element("li", label)));
+    }
+    message = "Mark yourself ready when you’re set.";
+    if (lobbyRoom.players.length === 1) message = "Waiting for a second player.";
+    if (lobbyRoom.bothReady) message = "Both players are ready. Card play is in development.";
+  } else {
+    document.querySelector("#copy-status").textContent = "";
   }
   const status = document.querySelector("#room-status");
   if (status.textContent !== message) status.textContent = message;
@@ -226,6 +236,18 @@ document.querySelector("#join-room").addEventListener("submit", event => {
     document.querySelector("#leave-room").focus();
   });
 });
+
+const copyRoom = document.querySelector("#copy-room");
+copyRoom.hidden = !navigator.clipboard?.writeText;
+copyRoom.addEventListener("click", () => run(async () => {
+  await navigator.clipboard.writeText(lobbyRoom.code);
+  document.querySelector("#copy-status").textContent = "Invite code copied.";
+}));
+
+document.querySelector("#ready-room").addEventListener("click", () => run(async () => {
+  const { code, youReady } = lobbyRoom;
+  renderLobby(await request("lobby/ready", { code, ready: !youReady }));
+}));
 
 document.querySelector("#leave-room").addEventListener("click", () => run(async () => {
   await leaveLobby();

@@ -32,3 +32,17 @@ test("a missed heartbeat closes the room as a disconnect", () => {
   });
   assert.ok(lobby.enter(robin).room);
 });
+
+
+test("readiness requires two members and resets when a room closes", () => {
+  const lobby = createLobby();
+  const { room: { code } } = lobby.enter(ada);
+  assert.match(lobby.setReady(ada.id, code, true).error, /second player/);
+  lobby.enter(robin, code);
+  assert.match(lobby.setReady(sam.id, code, true).error, /no longer active/);
+  lobby.setReady(ada.id, code, true);
+  assert.equal(lobby.status(robin.id).room.youReady, false);
+  lobby.leave(robin.id);
+  assert.match(lobby.setReady(ada.id, code, true).error, /no longer active/);
+  assert.deepEqual(lobby.enter(ada).room.readyPlayers, []);
+});

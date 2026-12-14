@@ -31,7 +31,15 @@ function createLobby({ now = Date.now, timeout = 20000 } = {}) {
     if (!member.room) return { room: null, reason: member.reason };
     member.seen = now();
     const { code, members } = member.room;
-    return { room: { code, players: members.map(entry => entry.username) } };
+    return {
+      room: {
+        code,
+        players: members.map(entry => entry.username),
+        readyPlayers: members.filter(entry => entry.ready).map(entry => entry.username),
+        youReady: member.ready,
+        bothReady: members.length === 2 && members.every(entry => entry.ready)
+      }
+    };
   }
 
   function enter(player, code) {
@@ -50,10 +58,23 @@ function createLobby({ now = Date.now, timeout = 20000 } = {}) {
       if (room.members.length === 2) return { error: "That room is full." };
     }
 
-    const member = { room, username: player.username, seen: now() };
+    const member = { room, username: player.username, seen: now(), ready: false };
     memberships.set(player.id, member);
     room.members.push(member);
     return status(player.id);
+  }
+
+  function setReady(id, code, ready) {
+    sweep();
+    const member = memberships.get(id);
+    if (!member?.room || member.room.code !== code) {
+      return { error: "This room is no longer active." };
+    }
+    if (member.room.members.length !== 2) {
+      return { error: "Wait for a second player before readying up." };
+    }
+    member.ready = ready;
+    return status(id);
   }
 
   function leave(id) {
@@ -64,7 +85,7 @@ function createLobby({ now = Date.now, timeout = 20000 } = {}) {
     return { room: null };
   }
 
-  return { enter, status, leave };
+  return { enter, status, setReady, leave };
 }
 
 module.exports = { createLobby };

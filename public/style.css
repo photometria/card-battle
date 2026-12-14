@@ -41,6 +41,7 @@ button { cursor: pointer; }
 button:hover:not(:disabled), input:hover, select:hover { border-color: #efbb82; background: #30494d; }
 button:active:not(:disabled), input:active, select:active { background: #694930; }
 :focus-visible { outline: 3px solid #efbb82; outline-offset: 3px; }
+button[aria-pressed="true"] { border-color: #efbb82; background: #694930; }
 button:disabled { opacity: .6; cursor: default; }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
 .muted { color: #c4d2cc; }
