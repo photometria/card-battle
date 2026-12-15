@@ -46,3 +46,59 @@ test("readiness requires two members and resets when a room closes", () => {
   assert.match(lobby.setReady(ada.id, code, true).error, /no longer active/);
   assert.deepEqual(lobby.enter(ada).room.readyPlayers, []);
 });
+
+
+function readyRoom(lobby) {
+  const { room: { code } } = lobby.enter(ada);
+  lobby.enter(robin, code);
+  assert.match(lobby.start(ada.id, code).error, /Both players/);
+  lobby.setReady(ada.id, code, true);
+  lobby.setReady(robin.id, code, true);
+  return lobby.start(ada.id, code).room.battle;
+}
+
+test("live players see only their own cards before reveal and complete one rewarded match", () => {
+  const rewards = [];
+  const lobby = createLobby({ recordWin: (...args) => rewards.push(args) });
+  const started = readyRoom(lobby);
+  for (let round = 1; round <= 12; round++) {
+    const a = lobby.status(ada.id).room.battle;
+    const b = lobby.status(robin.id).room.battle;
+    assert.equal(a.round, round);
+    const adaCard = a.role === "emperor" ? "emperor" : "slave";
+    const robinCard = b.role === "emperor" ? "emperor" : "citizen";
+    const [first, second] = a.canPlay ? [ada, robin] : [robin, ada];
+    const firstCard = first === ada ? adaCard : robinCard;
+    const secondCard = second === ada ? adaCard : robinCard;
+    assert.match(lobby.move(second.id, { id: a.id, turn: a.turn, card: secondCard }).error, /Wait/);
+    const locked = lobby.move(first.id, { id: a.id, turn: a.turn, card: firstCard }).room.battle;
+    const waiting = lobby.status(second.id).room.battle;
+    assert.equal(waiting.opponentLocked, true);
+    assert.equal(waiting.locked, undefined);
+    assert.deepEqual(waiting.reveal, second === ada ? a.reveal : b.reveal);
+    const move = { id: a.id, turn: locked.turn, card: secondCard };
+    const revealed = lobby.move(second.id, move).room.battle;
+    assert.equal(revealed.reveal.you, secondCard);
+    assert.equal(lobby.move(second.id, move).room.battle.turn, revealed.turn);
+  }
+  assert.equal(lobby.status(ada.id).room.battle.winner, "player1");
+  assert.equal(lobby.status(robin.id).room.battle.winner, "player2");
+  lobby.leave(robin.id);
+  assert.deepEqual(rewards, [[ada.id, started.id]]);
+});
+
+test("live forfeit rewards the opponent and heartbeat expiry rewards nobody", () => {
+  let time = 0;
+  const rewards = [];
+  const lobby = createLobby({ now: () => time, timeout: 20, recordWin: (...args) => rewards.push(args) });
+  const first = readyRoom(lobby);
+  lobby.leave(ada.id);
+  assert.match(lobby.status(robin.id).reason, /forfeited/);
+  assert.deepEqual(rewards, [[robin.id, first.id]]);
+  readyRoom(lobby);
+  time = 10;
+  lobby.status(ada.id);
+  time = 20;
+  assert.match(lobby.status(ada.id).reason, /disrupted/);
+  assert.equal(rewards.length, 1);
+});

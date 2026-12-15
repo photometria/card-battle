@@ -10,6 +10,7 @@ let pending = false;
 let currentView = "login";
 let lobbyRoom = null;
 let lobbyVersion = 0;
+let renderedLiveTurn = null;
 
 function renderLobby(result) {
   lobbyVersion++;
@@ -21,6 +22,7 @@ function renderLobby(result) {
     document.querySelector("#room-code").textContent = lobbyRoom.code;
     const readyButton = document.querySelector("#ready-room");
     readyButton.disabled = lobbyRoom.players.length < 2;
+    readyButton.hidden = Boolean(lobbyRoom.battle);
     readyButton.setAttribute("aria-pressed", String(lobbyRoom.youReady));
     const players = document.querySelector("#room-players");
     const labels = lobbyRoom.players.map(name =>
@@ -30,10 +32,21 @@ function renderLobby(result) {
     }
     message = "Mark yourself ready when you’re set.";
     if (lobbyRoom.players.length === 1) message = "Waiting for a second player.";
-    if (lobbyRoom.bothReady) message = "Both players are ready. Card play is in development.";
+    if (lobbyRoom.bothReady) message = "Both players are ready. Start the match when you’re set.";
+    if (lobbyRoom.battle) message = lobbyRoom.battle.finished ? "Match complete." : "Match in progress.";
   } else {
     document.querySelector("#copy-status").textContent = "";
   }
+  const battle = lobbyRoom?.battle;
+  document.querySelector("#start-live").hidden = !lobbyRoom?.bothReady || Boolean(battle);
+  document.querySelector("#live-table").hidden = !battle;
+  const liveTurn = battle ? battle.id + ":" + battle.turn : null;
+  if (battle && liveTurn !== renderedLiveTurn) {
+    const focusedCard = document.querySelector("#live-hand").contains(document.activeElement);
+    renderBattle(battle, "live");
+    if (focusedCard) focusLiveMove();
+  }
+  renderedLiveTurn = liveTurn;
   const status = document.querySelector("#room-status");
   if (status.textContent !== message) status.textContent = message;
 }
@@ -166,38 +179,56 @@ function updateBalance() {
   document.querySelector("#balance").textContent = player.balance + " credits available";
 }
 
-function renderBattle(battle) {
-  const { scores, round, role, first, reveal, hand, finished, winner } = battle;
-  document.querySelector("#battle-score").textContent =
-    "You " + scores.player1 + " · Computer " + scores.player2;
-  const turn = document.querySelector("#battle-turn");
-  turn.textContent = finished ? "" : "Round " + round + " of 12 · You are " + role +
-    " · " + (first === "you" ? "Choose your card first." : "Computer locked in. Choose your card.");
+function focusLiveMove() {
+  (document.querySelector("#live-hand button:not(:disabled)") ||
+    document.querySelector("#leave-room")).focus();
+}
 
-  const result = document.querySelector("#battle-result");
+function renderBattle(battle, mode = "battle") {
+  const live = mode === "live";
+  const opponent = live ? "Opponent" : "Computer";
+  const field = name => document.querySelector("#" + mode + "-" + name);
+  const { scores, round, role, first, reveal, hand, finished, winner } = battle;
+  field("score").textContent =
+    "You " + scores.player1 + " · " + opponent + " " + scores.player2;
+  const turn = field("turn");
+  turn.textContent = finished ? "" : "Round " + round + " of 12 · You are " + role +
+    " · " + (live ? (battle.canPlay
+      ? (battle.opponentLocked ? "Opponent locked in. Choose your card." : "Choose your card first.")
+      : "Waiting for your opponent.")
+    : (first === "you" ? "Choose your card first." : "Computer locked in. Choose your card."));
+
+  const result = field("result");
   const revealText = reveal
-    ? "Round " + reveal.round + " reveal: you played " + reveal.you + ", computer played " +
+    ? "Round " + reveal.round + " reveal: you played " + reveal.you + ", " + opponent.toLowerCase() + " played " +
       reveal.computer + ". " + (reveal.winner === "draw" ? "Draw." :
-        reveal.winner === "you" ? "You won the reveal." : "Computer won the reveal.")
+        reveal.winner === "you" ? "You won the reveal." : opponent + " won the reveal.")
     : "";
   const outcome = winner === "player1" ? "You won and earned credits." :
-    winner === "player2" ? "Computer wins the match." : "The match is a draw.";
+    winner === "player2" ? opponent + " wins the match." : "The match is a draw.";
   result.textContent = finished ? outcome + " " + revealText : revealText;
 
-  const cards = document.querySelector("#battle-hand");
+  const cards = field("hand");
   cards.replaceChildren();
   for (const [index, card] of hand.entries()) {
     const button = element("button", card);
     button.type = "button";
+    button.disabled = live && !battle.canPlay;
     button.setAttribute("aria-label", "Play " + card + ", card " + (index + 1));
     button.addEventListener("click", () => run(async () => {
-      const next = await request("computer/play", { id: battle.id, turn: battle.turn, card });
+      const move = { id: battle.id, turn: battle.turn, card };
+      if (live) {
+        renderLobby(await request("lobby/play", move));
+        focusLiveMove();
+        return;
+      }
+      const next = await request("computer/play", move);
       renderBattle(next);
       (next.finished ? document.querySelector("#battle-replay") : cards.firstElementChild)?.focus();
     }));
     cards.append(button);
   }
-  document.querySelector("#battle-replay").hidden = !finished;
+  if (!live) document.querySelector("#battle-replay").hidden = !finished;
 }
 
 async function startComputerBattle() {
@@ -292,6 +323,11 @@ copyRoom.addEventListener("click", () => run(async () => {
 document.querySelector("#ready-room").addEventListener("click", () => run(async () => {
   const { code, youReady } = lobbyRoom;
   renderLobby(await request("lobby/ready", { code, ready: !youReady }));
+}));
+
+document.querySelector("#start-live").addEventListener("click", () => run(async () => {
+  renderLobby(await request("lobby/start", { code: lobbyRoom.code }));
+  focusLiveMove();
 }));
 
 document.querySelector("#leave-room").addEventListener("click", () => run(async () => {
