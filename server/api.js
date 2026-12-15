@@ -55,7 +55,7 @@ function send(response, status, body) {
 
 function createServer(store, { secureCookies = false } = {}) {
   const sessions = new Map();
-  const lobby = createLobby();
+  const lobby = createLobby({ recordWin: store.recordWin });
   const computerBattles = createComputerBattles(store);
   const cookieOptions = "; Path=/; HttpOnly; SameSite=Strict" +
     (secureCookies ? "; Secure" : "");
@@ -170,6 +170,23 @@ function createServer(store, { secureCookies = false } = {}) {
         }
         if (sessions.get(token) !== session) throw new RequestError(401, "Please sign in.");
         const result = lobby.setReady(playerId, code, ready);
+        if (result.error) throw new RequestError(409, result.error);
+        return send(response, 200, result);
+      }
+      if (route === "POST /api/lobby/start" || route === "POST /api/lobby/play") {
+        const body = await readBody(request);
+        if (sessions.get(token) !== session) throw new RequestError(401, "Please sign in.");
+        let result;
+        if (route.endsWith("/start")) {
+          if (typeof body.code !== "string") throw new RequestError(400, "A room code is required.");
+          result = lobby.start(playerId, body.code);
+        } else {
+          if (typeof body.id !== "string" || !Number.isInteger(body.turn) ||
+              body.turn < 0 || typeof body.card !== "string") {
+            throw new RequestError(400, "Select a card to play.");
+          }
+          result = lobby.move(playerId, body);
+        }
         if (result.error) throw new RequestError(409, result.error);
         return send(response, 200, result);
       }

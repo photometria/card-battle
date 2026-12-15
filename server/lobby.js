@@ -1,6 +1,7 @@
 const { randomBytes } = require("node:crypto");
+const { createLiveMatch, snapshot, play } = require("./live-match");
 
-function createLobby({ now = Date.now, timeout = 20000 } = {}) {
+function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
   const rooms = new Map();
   const memberships = new Map();
 
@@ -16,7 +17,9 @@ function createLobby({ now = Date.now, timeout = 20000 } = {}) {
     const time = now();
     for (const room of rooms.values()) {
       if (room.members.some(member => time - member.seen >= timeout)) {
-        close(room, "Connection lost. Create or join another room.");
+        close(room, room.battle?.match.finished ? "The completed room closed." :
+          room.battle ? "Match disrupted. No win or loss was recorded." :
+            "Connection lost. Create or join another room.");
       }
     }
     for (const [id, member] of memberships) {
@@ -37,7 +40,8 @@ function createLobby({ now = Date.now, timeout = 20000 } = {}) {
         players: members.map(entry => entry.username),
         readyPlayers: members.filter(entry => entry.ready).map(entry => entry.username),
         youReady: member.ready,
-        bothReady: members.length === 2 && members.every(entry => entry.ready)
+        bothReady: members.length === 2 && members.every(entry => entry.ready),
+        battle: member.room.battle ? snapshot(member.room.battle, members.indexOf(member)) : null
       }
     };
   }
@@ -58,7 +62,7 @@ function createLobby({ now = Date.now, timeout = 20000 } = {}) {
       if (room.members.length === 2) return { error: "That room is full." };
     }
 
-    const member = { room, username: player.username, seen: now(), ready: false };
+    const member = { room, id: player.id, username: player.username, seen: now(), ready: false };
     memberships.set(player.id, member);
     room.members.push(member);
     return status(player.id);
@@ -73,19 +77,54 @@ function createLobby({ now = Date.now, timeout = 20000 } = {}) {
     if (member.room.members.length !== 2) {
       return { error: "Wait for a second player before readying up." };
     }
+    if (member.room.battle) return { error: "The match already started." };
     member.ready = ready;
     return status(id);
+  }
+
+  function start(id, code) {
+    sweep();
+    const room = memberships.get(id)?.room;
+    if (!room || room.code !== code) return { error: "This room is no longer active." };
+    if (room.members.length !== 2 || !room.members.every(member => member.ready)) {
+      return { error: "Both players must be ready." };
+    }
+    room.battle ??= createLiveMatch();
+    return status(id);
+  }
+
+  function move(id, selection) {
+    sweep();
+    const member = memberships.get(id);
+    const room = member?.room;
+    if (!room?.battle) return { error: "This match is no longer active." };
+    const result = play(room.battle, room.members.indexOf(member), selection,
+      (winner, matchId) => recordWin(room.members[winner].id, matchId));
+    return result.error ? result : status(id);
   }
 
   function leave(id) {
     sweep();
     const member = memberships.get(id);
-    if (member?.room) close(member.room, member.username + " left the lobby.");
+    const room = member?.room;
+    if (room?.battle && !room.battle.match.finished) {
+      const opponent = room.members.find(entry => entry !== member);
+      recordWin(opponent.id, room.battle.id);
+      close(room, member.username + " forfeited. You won and earned credits.");
+    } else if (room?.battle) {
+      const other = room.members.find(entry => entry !== member);
+      const result = snapshot(room.battle, room.members.indexOf(other));
+      const outcome = result.winner === "draw" ? "The match was a draw." :
+        result.winner === "player1" ? "You won and earned credits." : "You lost the match.";
+      close(room, outcome);
+    } else if (room) {
+      close(room, member.username + " left the lobby.");
+    }
     memberships.delete(id);
     return { room: null };
   }
 
-  return { enter, status, setReady, leave };
+  return { enter, status, setReady, start, move, leave };
 }
 
 module.exports = { createLobby };

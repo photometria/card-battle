@@ -116,8 +116,29 @@ test("account sessions protect and restore progression", async t => {
   assert.equal((await request("computer/leave", { method: "POST", cookie: firstCookie })).status, 200);
 
 
+  const liveRoom = await request("lobby/create", { method: "POST", cookie: firstCookie });
+  const { room: { code } } = await liveRoom.json();
+  assert.equal((await request("lobby/join", { cookie: opponentCookie, body: { code } })).status, 200);
+  for (const cookie of [firstCookie, opponentCookie]) {
+    assert.equal((await request("lobby/ready", { cookie, body: { code, ready: true } })).status, 200);
+  }
+  const start = await request("lobby/start", { cookie: firstCookie, body: { code } });
+  assert.equal(start.status, 200);
+  const { room: { battle: live } } = await start.json();
+  const lock = await request("lobby/play", {
+    cookie: firstCookie, body: { id: live.id, turn: live.turn, card: live.hand[0] }
+  });
+  assert.equal(lock.status, 200);
+  const waiting = await request("lobby", { cookie: opponentCookie });
+  const { room: { battle: waitingBattle } } = await waiting.json();
+  assert.equal(waitingBattle.opponentLocked, true);
+  assert.equal(waitingBattle.reveal, null);
+
+
   assert.equal((await request("logout", { method: "POST", cookie: firstCookie })).status, 200);
   assert.equal((await request("account", { cookie: firstCookie })).status, 401);
+  const survivor = await request("account", { cookie: opponentCookie });
+  assert.equal((await survivor.json()).wins, 1);
   assert.equal((await request("login", { body: { username: "Ada", password: "wrong" } })).status, 401);
   const login = await request("login", {
     body: { username: "ada", password: "test-only-passphrase" }

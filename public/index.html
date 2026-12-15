@@ -84,6 +84,13 @@
         <p id="copy-status" role="status"></p>
         <ul id="room-players" aria-label="Player readiness"></ul>
         <button type="button" id="ready-room" disabled aria-pressed="false">Ready</button>
+        <button type="button" id="start-live" hidden>Start match</button>
+        <section id="live-table" aria-label="Live match" hidden>
+          <p id="live-score"></p>
+          <p id="live-result" role="status"></p>
+          <p id="live-turn"></p>
+          <div id="live-hand" class="menu-grid" aria-label="Your hand"></div>
+        </section>
         <button type="button" id="leave-room">Leave room</button>
       </div>
     </section>
