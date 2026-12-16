@@ -74,6 +74,10 @@ test("live players see only their own cards before reveal and complete one rewar
     assert.match(lobby.move(second.id, { id: a.id, turn: a.turn, card: secondCard }).error, /Wait/);
     const locked = lobby.move(first.id, { id: a.id, turn: a.turn, card: firstCard }).room.battle;
     const waiting = lobby.status(second.id).room.battle;
+    const expectedHand = [...(first === ada ? a.hand : b.hand)];
+    expectedHand.splice(expectedHand.indexOf(firstCard), 1);
+    assert.deepEqual(locked.hand, expectedHand);
+    assert.deepEqual(waiting.hand, (second === ada ? a : b).hand);
     assert.equal(waiting.opponentLocked, true);
     assert.equal(waiting.locked, undefined);
     assert.equal(waiting.history.length, round - 1);

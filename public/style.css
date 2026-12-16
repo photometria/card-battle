@@ -359,7 +359,6 @@ th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--line);
   pointer-events: none;
   transform-origin: top left;
 }
-.card-in-flight { opacity: 0; }
 @keyframes place-card {
   from { opacity: .25; transform: translateY(.9rem); }
   to { opacity: 1; transform: translateY(0); }

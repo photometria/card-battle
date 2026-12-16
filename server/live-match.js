@@ -29,15 +29,18 @@ function snapshot(battle, index) {
   }));
   const winner = match.winner === "draw" ? "draw" :
     match.winner === null ? null : match.winner === "player" + (index + 1) ? "player1" : "player2";
+  const youLocked = locked?.index === index;
+  const hand = match.finished ? [] : [...handFor(match, index)];
+  if (youLocked) hand.splice(hand.indexOf(locked.card), 1);
   return {
     id, turn, round: match.roundNumber, finished: match.finished, winner,
     role: index === emperorIndex(match) ? "emperor" : "slave",
     scores: { player1: points[index], player2: points[other] },
     first: firstIndex(match) === index ? "you" : "opponent",
     canPlay: !match.finished && (locked ? locked.index !== index : firstIndex(match) === index),
-    youLocked: locked !== null && locked.index === index,
+    youLocked,
     opponentLocked: locked !== null && locked.index !== index,
-    hand: match.finished ? [] : handFor(match, index),
+    hand,
     reveal: history.at(-1) ?? null,
     history
   };

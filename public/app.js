@@ -23,13 +23,13 @@ const playerHand = document.querySelector("#battle-hand");
 const resultButton = document.querySelector("#show-results");
 const connectionNotice = document.querySelector("#battle-connection");
 
-function renderLobby(result) {
+function renderLobby(result, restoreCardFocus = false) {
   lobbyVersion++;
   lobbyRoom = result.room;
   connectionNotice.hidden = true;
 
   if (lobbyRoom?.battle) {
-    if (currentView !== "results") updateBattle(lobbyRoom.battle, "live");
+    if (currentView !== "results") updateBattle(lobbyRoom.battle, "live", null, restoreCardFocus);
     return;
   }
   if (currentView === "battle" && matchMode === "live") {
@@ -272,10 +272,11 @@ function showResults(message = null) {
 }
 
 async function slideCardToTable(button, submitMove) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return submitMove();
-
   const start = button.getBoundingClientRect();
   const slot = document.querySelector("#your-card").getBoundingClientRect();
+  button.hidden = true;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return submitMove();
+
   const card = document.createElement("div");
   card.className = "card-face card-back flying-card";
   card.dataset.color = player.cardBack;
@@ -288,7 +289,6 @@ async function slideCardToTable(button, submitMove) {
     height: start.height + "px"
   });
   document.body.append(card);
-  button.classList.add("card-in-flight");
 
   try {
     const movement = card.animate([
@@ -301,7 +301,6 @@ async function slideCardToTable(button, submitMove) {
     return await submitMove();
   } finally {
     card.remove();
-    button.classList.remove("card-in-flight");
   }
 }
 
@@ -433,9 +432,14 @@ function updateBattle(battle, mode, phase = null, restoreCardFocus = false) {
     button.addEventListener("click", () => run(async () => {
       const move = { id: battle.id, turn: battle.turn, card };
       const endpoint = live ? "lobby/play" : "computer/play";
-      const result = await slideCardToTable(button, () => request(endpoint, move));
-      if (live) renderLobby(result);
-      else updateBattle(result, "computer");
+      const restoreFocus = document.activeElement === button;
+      const result = await slideCardToTable(button, () => request(endpoint, move)).catch(error => {
+        button.hidden = false;
+        if (restoreFocus && button.isConnected) button.focus();
+        throw error;
+      });
+      if (live) renderLobby(result, restoreFocus);
+      else updateBattle(result, "computer", null, restoreFocus);
     }));
     playerHand.append(button);
   }
