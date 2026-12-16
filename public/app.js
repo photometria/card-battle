@@ -131,7 +131,11 @@ async function request(endpoint, body, method = body ? "POST" : "GET") {
   return data;
 }
 
+const rulesDialog = document.querySelector("#rules");
+document.querySelector("#how-to-play").addEventListener("click", () => rulesDialog.showModal());
+
 function resetSession() {
+  rulesDialog.close();
   player = null;
   matchMode = null;
   activeBattle = null;

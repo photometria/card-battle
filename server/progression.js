@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const WIN_REWARD = 10;
+const WIN_REWARD = 20;
 const CATALOG = Object.freeze([
   Object.freeze({ id: "foil-back", name: "Foil card back", price: 20 })
 ]);
