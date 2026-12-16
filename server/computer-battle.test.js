@@ -1,6 +1,19 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createComputerBattles } = require("./computer-battle");
+const { createMatch, cannotCatchUp } = require("../game");
+
+test("the catch-up notice accounts for future role swaps and allows a tie", () => {
+  const match = createMatch();
+  match.roundNumber = 9;
+  match.scores.player2 = 16;
+  assert.equal(cannotCatchUp(match, "player1"), false);
+  match.scores.player2 = 17;
+  assert.equal(cannotCatchUp(match, "player1"), true);
+  assert.equal(cannotCatchUp(match, "player2"), false);
+  match.finished = true;
+  assert.equal(cannotCatchUp(match, "player1"), false);
+});
 
 test("a full computer match hides commitments and pays a win once", () => {
   const rewards = [];

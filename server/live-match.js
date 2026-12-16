@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { createMatch, playMatchCards } = require("../game");
+const { createMatch, playMatchCards, cannotCatchUp } = require("../game");
 
 function createLiveMatch() {
   return { id: randomUUID(), match: createMatch(), turn: 0, locked: null, history: [] };
@@ -34,6 +34,7 @@ function snapshot(battle, index) {
   if (youLocked) hand.splice(hand.indexOf(locked.card), 1);
   return {
     id, turn, round: match.roundNumber, finished: match.finished, winner,
+    cannotCatchUp: cannotCatchUp(match, index === 0 ? "player1" : "player2"),
     role: index === emperorIndex(match) ? "emperor" : "slave",
     scores: { player1: points[index], player2: points[other] },
     first: firstIndex(match) === index ? "you" : "opponent",

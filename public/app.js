@@ -21,6 +21,8 @@ let timelineMatchId = null;
 let timelineRevealCount = 0;
 const playerHand = document.querySelector("#battle-hand");
 const resultButton = document.querySelector("#show-results");
+const catchUpNotice = document.querySelector("#battle-catch-up");
+const endEarlyButton = document.querySelector("#battle-end-early");
 const connectionNotice = document.querySelector("#battle-connection");
 
 function renderLobby(result, restoreCardFocus = false) {
@@ -362,6 +364,10 @@ function updateBattle(battle, mode, phase = null, restoreCardFocus = false) {
 
   const live = mode === "live";
   const opponent = live ? "Opponent" : "Computer";
+  if (!waitingForReveal && !showingReveal) {
+    catchUpNotice.hidden = !battle.cannotCatchUp;
+    endEarlyButton.textContent = live ? "Forfeit match" : "End match";
+  }
   const open = !waitingForReveal && !showingReveal && !battle.finished && (!live || battle.canPlay);
   const reveal = showingReveal ? battle.reveal : null;
   const cosmetic = id => player.inventory.some(item => item.id === id && item.enabled);
@@ -459,6 +465,13 @@ async function startComputerBattle() {
 }
 
 resultButton.addEventListener("click", () => showResults());
+endEarlyButton.addEventListener("click", () => run(async () => {
+  if (!activeBattle?.cannotCatchUp || activeBattle.finished) return;
+  const accepted = matchMode === "live"
+    ? window.confirm("Forfeit this match? It counts as a loss.")
+    : window.confirm("End this computer match early?");
+  if (accepted) await openView("menu");
+}));
 document.querySelector("#battle-replay").addEventListener("click", () => run(startComputerBattle));
 
 async function openView(name) {

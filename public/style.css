@@ -186,6 +186,11 @@ th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--line);
 }
 
 .battle-header { margin: .8rem 0 .65rem; }
+.battle-catch-up { text-align: center; color: #f3a99d; }
+.battle-catch-up p { margin: 0 0 .25rem; font-weight: 700; }
+@media (max-width: 36rem) {
+  .battle-catch-up { order: 1; flex-basis: 100%; }
+}
 .round-indicator {
   display: grid;
   gap: .3rem;

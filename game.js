@@ -4,6 +4,22 @@ const beats = {
   slave: "emperor"
 };
 
+const MATCH_ROUNDS = 12;
+const ROUNDS_PER_SIDE = 3;
+const ROUND_POINTS = { emperor: 1, slave: 5 };
+
+function cannotCatchUp(match, player) {
+  if (match.finished) return false;
+  const opponent = player === "player1" ? "player2" : "player1";
+  let bestScore = match.scores[player];
+  let isEmperor = match.emperorPlayer === player;
+  for (let round = match.roundNumber; round <= MATCH_ROUNDS; round++) {
+    bestScore += isEmperor ? ROUND_POINTS.emperor : ROUND_POINTS.slave;
+    if (round % ROUNDS_PER_SIDE === 0) isEmperor = !isEmperor;
+  }
+  return bestScore < match.scores[opponent];
+}
+
 function resolveCards(firstCard, secondCard) {
   if (firstCard === secondCard) {
     return "draw";
@@ -78,12 +94,12 @@ function playMatchCards(match, player1Card, player2Card) {
   }
 
   if (winningSide === "emperor") {
-    match.scores[match.emperorPlayer] += 1;
+    match.scores[match.emperorPlayer] += ROUND_POINTS.emperor;
   } else if (winningSide === "slave") {
-    match.scores[slavePlayer] += 5;
+    match.scores[slavePlayer] += ROUND_POINTS.slave;
   }
 
-  if (match.roundNumber === 12) {
+  if (match.roundNumber === MATCH_ROUNDS) {
     match.finished = true;
 
     const { player1, player2 } = match.scores;
@@ -97,7 +113,7 @@ function playMatchCards(match, player1Card, player2Card) {
   }
 
   // Swap roles after rounds 3, 6, and 9.
-  if (match.roundNumber % 3 === 0) {
+  if (match.roundNumber % ROUNDS_PER_SIDE === 0) {
     match.emperorPlayer = slavePlayer;
   }
 
@@ -110,4 +126,4 @@ function playMatchCards(match, player1Card, player2Card) {
   return winningSide;
 }
 
-module.exports = { createMatch, playMatchCards };
+module.exports = { createMatch, playMatchCards, cannotCatchUp };

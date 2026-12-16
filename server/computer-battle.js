@@ -1,5 +1,5 @@
 const { randomInt, randomUUID } = require("node:crypto");
-const { createMatch, playMatchCards } = require("../game");
+const { createMatch, playMatchCards, cannotCatchUp } = require("../game");
 
 function createComputerBattles(store, chooseIndex = randomInt) {
   const battles = new Map();
@@ -27,6 +27,7 @@ function createComputerBattles(store, chooseIndex = randomInt) {
       role: match.emperorPlayer === "player1" ? "emperor" : "slave",
       first: computerStarts(match) ? "computer" : "you",
       round: match.roundNumber,
+      cannotCatchUp: cannotCatchUp(match, "player1"),
       scores: match.scores,
       finished: match.finished,
       winner: match.winner
