@@ -16,7 +16,8 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
   function sweep() {
     const time = now();
     for (const room of rooms.values()) {
-      if (room.members.some(member => time - member.seen >= timeout)) {
+      // A player who forfeited no longer checks in, so only watch the other one.
+      if (room.members.some(member => member !== room.forfeit && time - member.seen >= timeout)) {
         close(room, room.battle?.match.finished ? "The completed room closed." :
           room.battle ? "Match disrupted. No win or loss was recorded." :
             "Connection lost. Create or join another room.");
@@ -27,8 +28,18 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
     }
   }
 
+  // Award a forfeit only once the opponent checks in, so a disconnected
+  // player is never credited with a win.
+  function settle(member) {
+    const room = member?.room;
+    if (!room?.forfeit || member === room.forfeit) return;
+    recordWin(member.id, room.battle.id);
+    close(room, room.forfeit.username + " forfeited. You won and earned credits.");
+  }
+
   function status(id) {
     sweep();
+    settle(memberships.get(id));
     const member = memberships.get(id);
     if (!member) return { room: null };
     if (!member.room) return { room: null, reason: member.reason };
@@ -101,6 +112,7 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
 
   function move(id, selection) {
     sweep();
+    if (memberships.get(id)?.room?.forfeit) return status(id);
     const member = memberships.get(id);
     const room = member?.room;
     if (!room?.battle) return { error: "This match is no longer active." };
@@ -111,12 +123,11 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
 
   function leave(id) {
     sweep();
+    settle(memberships.get(id));
     const member = memberships.get(id);
     const room = member?.room;
     if (room?.battle && !room.battle.match.finished) {
-      const opponent = room.members.find(entry => entry !== member);
-      recordWin(opponent.id, room.battle.id);
-      close(room, member.username + " forfeited. You won and earned credits.");
+      room.forfeit = member;
     } else if (room?.battle) {
       const other = room.members.find(entry => entry !== member);
       const result = snapshot(room.battle, room.members.indexOf(other));

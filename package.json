@@ -1,0 +1,9 @@
+{
+  "name": "card-battle",
+  "private": true,
+  "scripts": {
+    "start": "node server/api.js",
+    "test": "node --test server/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}

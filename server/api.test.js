@@ -164,6 +164,7 @@ test("account sessions protect and restore progression", async t => {
 
   assert.equal((await request("logout", { method: "POST", cookie: firstCookie })).status, 200);
   assert.equal((await request("account", { cookie: firstCookie })).status, 401);
+  await request("lobby", { cookie: opponentCookie });
   const survivor = await request("account", { cookie: opponentCookie });
   assert.equal((await survivor.json()).wins, 1);
   assert.equal((await request("login", { body: { username: "Ada", password: "wrong" } })).status, 401);
