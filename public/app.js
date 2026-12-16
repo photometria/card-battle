@@ -119,8 +119,22 @@ async function request(endpoint, body, method = body ? "POST" : "GET") {
   }
 
   const data = await response.json();
+  if (response.status === 401 && player) {
+    resetSession();
+    errorMessage.textContent = "Your session ended. Please sign in again.";
+    errorMessage.hidden = false;
+  }
   if (!response.ok) throw new Error(data.error);
   return data;
+}
+
+function resetSession() {
+  player = null;
+  matchMode = null;
+  activeBattle = null;
+  showView("login");
+  renderLobby({ room: null });
+  restoreLoginForm();
 }
 
 async function run(action) {
@@ -432,8 +446,18 @@ resultButton.addEventListener("click", () => showResults());
 document.querySelector("#battle-replay").addEventListener("click", () => run(startComputerBattle));
 
 async function openView(name) {
-  if (matchMode === "computer") await request("computer/leave", undefined, "POST");
-  if (lobbyRoom && (currentView === "lobby" || matchMode === "live")) await leaveLobby();
+  try {
+    // Also clear a computer match that could not be left while offline.
+    if (matchMode === "computer" || name === "lobby") {
+      await request("computer/leave", undefined, "POST");
+    }
+    if (lobbyRoom && (currentView === "lobby" || matchMode === "live")) await leaveLobby();
+  } catch (error) {
+    // A lost connection must not block the main menu.
+    if (name !== "menu" || !player) throw error;
+    lobbyVersion++;
+    lobbyRoom = null;
+  }
   activeBattle = null;
   matchMode = null;
   if (name === "computer") return startComputerBattle();
@@ -551,12 +575,7 @@ setTimeout(checkLobby, 750);
 
 logoutButton.addEventListener("click", () => run(async () => {
   await request("logout", undefined, "POST");
-  player = null;
-  matchMode = null;
-  activeBattle = null;
-  showView("login");
-  renderLobby({ room: null });
-  restoreLoginForm();
+  resetSession();
 }));
 
 

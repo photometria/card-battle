@@ -108,3 +108,16 @@ test("live forfeit rewards the opponent and heartbeat expiry rewards nobody", ()
   assert.match(lobby.status(ada.id).reason, /disrupted/);
   assert.equal(rewards.length, 1);
 });
+
+test("leaving a disconnected opponent does not credit them with a win", () => {
+  let time = 0;
+  const rewards = [];
+  const lobby = createLobby({ now: () => time, timeout: 20, recordWin: (...args) => rewards.push(args) });
+  readyRoom(lobby);
+  time = 15;
+  lobby.status(ada.id);
+  lobby.leave(ada.id);
+  time = 25;
+  assert.match(lobby.status(robin.id).reason, /disrupted/);
+  assert.deepEqual(rewards, []);
+});

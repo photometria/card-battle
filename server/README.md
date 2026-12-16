@@ -14,7 +14,7 @@ The store saves changes before returning updated player data.
 - Use `getPlayer` for account details and inventory and `getLeaderboard` for
   current rankings. Rankings combine wins from both modes.
 - Use `CATALOG` to display prices and `buyItem` and `setCosmetic` for changes.
-  A win awards 10 credits. The two cosmetics cost 20 and 30 credits.
+  A win awards 10 credits. The foil card back costs 20 credits.
 
 When connecting routes, derive the player ID from the authenticated session.
 The API below connects that store to authentication and progression endpoints.

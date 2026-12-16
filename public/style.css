@@ -95,6 +95,8 @@ button:active:not(:disabled), input:active, select:active { background: #694930;
 :focus-visible { outline: 3px solid var(--copper); outline-offset: 3px; }
 button[aria-pressed="true"] { border-color: var(--copper); background: #694930; }
 button:disabled { opacity: .65; cursor: default; }
+input[type="checkbox"]:hover { outline: 2px solid var(--copper); outline-offset: 2px; }
+input[type="checkbox"]:active { outline-color: var(--cream); }
 
 .primary, .battle-options button, #show-results {
   border-color: var(--copper);
@@ -104,6 +106,9 @@ button:disabled { opacity: .65; cursor: default; }
 }
 .primary:hover:not(:disabled), .battle-options button:hover:not(:disabled), #show-results:hover {
   background: #ffdaa9;
+}
+.primary:active:not(:disabled), .battle-options button:active:not(:disabled), #show-results:active {
+  background: #c98f58;
 }
 
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .65rem; }
