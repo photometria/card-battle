@@ -37,7 +37,7 @@ To try a Live Battle on one computer, sign in to a second account in a private w
 | `NODE_ENV`    | `production` (HTTPS)  |
 | `PORT`        | Optional, default 3000 |
 
-Accounts are saved in `server/data/progression.json`. On hosts with temporary storage, such as Render's free tier, this file is lost when the service restarts or redeploys.
+Accounts are saved in `server/data/progression.json`.
 
 ## Project layout
 
