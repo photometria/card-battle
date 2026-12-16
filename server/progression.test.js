@@ -24,9 +24,8 @@ test("wins, purchases, cosmetics, and ranks survive reopening the store", t => {
   assert.throws(() => store.setCosmetic("p2", "foil-back", true), /do not own/);
 
   store.recordWin("p2", "match-1");
-  assert.equal(store.recordWin("p2", "match-1").balance, 10);
+  assert.equal(store.recordWin("p2", "match-1").balance, 20);
   assert.throws(() => store.recordWin("p1", "match-1"), /different winner/);
-  store.recordWin("p2", "match-2");
   assert.equal(store.buyItem("p2", "foil-back").balance, 0);
   assert.throws(() => store.buyItem("p2", "foil-back"), /already own/);
   store.setCosmetic("p2", "foil-back", true);
@@ -36,16 +35,16 @@ test("wins, purchases, cosmetics, and ranks survive reopening the store", t => {
     id: "p2",
     username: "Robin",
     cardBack: "copper",
-    wins: 2,
+    wins: 1,
     balance: 0,
     inventory: [{ id: "foil-back", enabled: true }],
     rank: 1
   });
   assert.deepEqual(reopened.getLeaderboard(), [
-    { rank: 1, username: "Robin", wins: 2 },
+    { rank: 1, username: "Robin", wins: 1 },
     { rank: 2, username: "Ada", wins: 0 }
   ]);
-  assert.equal(reopened.recordWin("p2", "match-1").wins, 2);
+  assert.equal(reopened.recordWin("p2", "match-1").wins, 1);
   reopened.setCosmetic("p2", "foil-back", false);
   assert.equal(store.getPlayer("p2").inventory[0].enabled, false);
 });

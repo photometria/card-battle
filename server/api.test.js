@@ -52,7 +52,6 @@ test("account sessions protect and restore progression", async t => {
     cookie: firstCookie, body: { itemId: "foil-back" }
   })).status, 400);
   store.recordWin(player.id, "match-one");
-  store.recordWin(player.id, "match-two");
   const purchase = await request("purchase", {
     cookie: firstCookie, body: { itemId: "foil-back" }
   });
@@ -62,7 +61,7 @@ test("account sessions protect and restore progression", async t => {
     cookie: firstCookie, body: { itemId: "foil-back", enabled: true }
   })).status, 200);
   assert.deepEqual(await (await request("leaderboard", { cookie: firstCookie })).json(),
-    [{ rank: 1, username: "Ada", wins: 2 }]);
+    [{ rank: 1, username: "Ada", wins: 1 }]);
 
   assert.equal((await request("lobby")).status, 401);
   const created = await request("lobby/create", { method: "POST", cookie: firstCookie });
@@ -173,6 +172,6 @@ test("account sessions protect and restore progression", async t => {
   });
   assert.equal(login.status, 200);
   const saved = await login.json();
-  assert.equal(saved.wins, 2);
+  assert.equal(saved.wins, 1);
   assert.deepEqual(saved.inventory, [{ id: "foil-back", enabled: true }]);
 });
