@@ -20,7 +20,10 @@ test("a full computer match hides commitments and pays a win once", () => {
     move = { id: battle.id, turn: battle.turn, card: battle.role === "emperor" ? "citizen" : "slave" };
     battle = battles.play("ada", move);
     assert.equal(battle.reveal.winner, "you");
-    assert.equal(battles.play("ada", move).turn, battle.turn);
+    assert.equal(battle.history.length, round);
+    const retried = battles.play("ada", move);
+    assert.equal(retried.turn, battle.turn);
+    assert.deepEqual(retried.history, battle.history);
   }
   assert.equal(battle.finished, true);
   assert.equal(battle.winner, "player1");
@@ -51,3 +54,26 @@ test("a failed reward save leaves the last move retryable", () => {
   assert.equal(battles.play("ada", move).winner, "player1");
   assert.equal(attempts, 2);
 });
+
+test("four draws keep both special cards for the deciding play", () => {
+  const battles = createComputerBattles({}, () => 0);
+  let battle = battles.start("ada");
+
+  for (let draws = 1; draws <= 4; draws++) {
+    battle = battles.play("ada", { id: battle.id, turn: battle.turn, card: "citizen" });
+    assert.equal(battle.reveal.winner, "draw");
+    assert.equal(battle.round, 1);
+    assert.deepEqual(battle.history.map(reveal => reveal.round), Array(draws).fill(1));
+    assert.equal(battle.hand.length, 5 - draws);
+    assert.deepEqual(battle.scores, { player1: 0, player2: 0 });
+  }
+
+  assert.deepEqual(battle.hand, ["emperor"]);
+  battle = battles.play("ada", { id: battle.id, turn: battle.turn, card: "emperor" });
+  assert.equal(battle.reveal.computer, "slave");
+  assert.equal(battle.reveal.winner, "computer");
+  assert.deepEqual(battle.scores, { player1: 0, player2: 5 });
+  assert.equal(battle.round, 2);
+  assert.equal(battle.hand.length, 5);
+});
+

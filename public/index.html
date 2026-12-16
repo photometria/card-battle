@@ -8,6 +8,7 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <div id="battle-nav" hidden></div>
   <main>
     <header>
       <h1>Card Battle</h1>
@@ -47,10 +48,12 @@
     </section>
 
     <section id="menu" aria-labelledby="menu-title" hidden>
-      <h2 id="menu-title" tabindex="-1">Main menu</h2>
-      <div class="menu-grid">
+      <h2 id="menu-title" class="visually-hidden" tabindex="-1">Main menu</h2>
+      <div class="menu-grid battle-options">
         <button type="button" data-view="computer">Computer Battle</button>
         <button type="button" data-view="lobby">Live Battle</button>
+      </div>
+      <div class="menu-grid">
         <button type="button" data-view="leaderboard">Leaderboards</button>
         <button type="button" data-view="account">Account details</button>
         <button type="button" data-view="inventory">Inventory</button>
@@ -58,13 +61,42 @@
       </div>
     </section>
 
-    <section id="computer" aria-labelledby="computer-title" hidden>
-      <h2 id="computer-title" tabindex="-1">Computer Battle</h2>
-      <p id="battle-score"></p>
-      <p id="battle-result" role="status"></p>
-      <p id="battle-turn"></p>
-      <div id="battle-hand" class="menu-grid" aria-label="Your hand"></div>
-      <button type="button" id="battle-replay" hidden>Play again</button>
+    <section id="battle" aria-labelledby="battle-title" hidden>
+      <h2 id="battle-title" class="visually-hidden" tabindex="-1">Battle table</h2>
+      <div class="battle-header">
+        <div class="round-indicator">
+          <div><span class="round-label">Round</span> <strong id="battle-round"></strong></div>
+          <progress id="battle-progress" aria-label="Match progress" max="12" value="1"></progress>
+        </div>
+        <p id="battle-score" class="score"></p>
+      </div>
+      <div class="felt">
+        <div class="table-cards" aria-hidden="true">
+          <div>
+            <span id="opponent-label" class="seat-label"></span>
+            <div id="opponent-card" class="card-slot"></div>
+          </div>
+          <div>
+            <span class="seat-label seat-label-you">You</span>
+            <div id="your-card" class="card-slot"></div>
+          </div>
+        </div>
+        <p id="battle-result" role="status"></p>
+      </div>
+      <p id="battle-turn" class="turn-status" role="status"></p>
+      <p id="battle-connection" role="status" hidden>Connection interrupted. Retrying.</p>
+      <div id="battle-hand" class="hand" aria-label="Your hand"></div>
+      <button type="button" id="show-results" hidden>View results</button>
+    </section>
+
+    <section id="results" aria-labelledby="results-title" hidden>
+      <h2 id="results-title" tabindex="-1">Match result</h2>
+      <p id="final-result" role="status"></p>
+      <p id="final-score"></p>
+      <div class="actions">
+        <button type="button" id="battle-replay" hidden>Play again</button>
+        <button type="button" data-view="menu">Back to main menu</button>
+      </div>
     </section>
 
     <section id="lobby" aria-labelledby="lobby-title" hidden>
@@ -73,9 +105,9 @@
       <div id="room-actions">
         <form id="join-room">
           <label>Invite code <input name="code" required maxlength="8" autocomplete="off"></label>
-          <button>Join room</button>
+          <button class="primary">Join room</button>
         </form>
-        <button type="button" id="create-room">Create room</button>
+        <button type="button" id="create-room" class="primary">Create room</button>
       </div>
       <div id="room-controls" hidden>
         <p>Invite code <strong id="room-code"></strong>
@@ -83,15 +115,10 @@
         </p>
         <p id="copy-status" role="status"></p>
         <ul id="room-players" aria-label="Player readiness"></ul>
-        <button type="button" id="ready-room" disabled aria-pressed="false">Ready</button>
-        <button type="button" id="start-live" hidden>Start match</button>
-        <section id="live-table" aria-label="Live match" hidden>
-          <p id="live-score"></p>
-          <p id="live-result" role="status"></p>
-          <p id="live-turn"></p>
-          <div id="live-hand" class="menu-grid" aria-label="Your hand"></div>
-        </section>
-        <button type="button" id="leave-room">Leave room</button>
+        <div class="actions">
+          <button type="button" id="ready-room" disabled aria-pressed="false">Ready</button>
+          <button type="button" id="leave-room">Leave room</button>
+        </div>
       </div>
     </section>
 
@@ -120,5 +147,8 @@
       <div id="store-items"></div>
     </section>
   </main>
+  <aside class="battle-timeline" aria-label="Reveal history" tabindex="0" hidden>
+    <div id="timeline-rounds"></div>
+  </aside>
 </body>
 </html>

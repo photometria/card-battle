@@ -11,9 +11,9 @@ const deriveKey = promisify(scrypt);
 const sessionLength = 8 * 60 * 60;
 const cardBacks = ["navy", "copper"];
 const publicFiles = new Map([
-  ["GET /", ["index.html", "text/html"]],
-  ["GET /app.js", ["app.js", "text/javascript"]],
-  ["GET /style.css", ["style.css", "text/css"]]
+  ["GET /", ["index.html", "text/html; charset=utf-8"]],
+  ["GET /app.js", ["app.js", "text/javascript; charset=utf-8"]],
+  ["GET /style.css", ["style.css", "text/css; charset=utf-8"]]
 ]);
 
 class RequestError extends Error {
@@ -86,7 +86,7 @@ function createServer(store, { secureCookies = false } = {}) {
       if (asset) {
         const [filename, contentType] = asset;
         const contents = await readFile(path.join(__dirname, "..", "public", filename));
-        response.writeHead(200, { "Content-Type": contentType + "; charset=utf-8" });
+        response.writeHead(200, { "Content-Type": contentType });
         return response.end(contents);
       }
 
@@ -173,20 +173,14 @@ function createServer(store, { secureCookies = false } = {}) {
         if (result.error) throw new RequestError(409, result.error);
         return send(response, 200, result);
       }
-      if (route === "POST /api/lobby/start" || route === "POST /api/lobby/play") {
-        const body = await readBody(request);
+      if (route === "POST /api/lobby/play") {
+        const move = await readBody(request);
         if (sessions.get(token) !== session) throw new RequestError(401, "Please sign in.");
-        let result;
-        if (route.endsWith("/start")) {
-          if (typeof body.code !== "string") throw new RequestError(400, "A room code is required.");
-          result = lobby.start(playerId, body.code);
-        } else {
-          if (typeof body.id !== "string" || !Number.isInteger(body.turn) ||
-              body.turn < 0 || typeof body.card !== "string") {
-            throw new RequestError(400, "Select a card to play.");
-          }
-          result = lobby.move(playerId, body);
+        if (typeof move.id !== "string" || !Number.isInteger(move.turn) ||
+            move.turn < 0 || typeof move.card !== "string") {
+          throw new RequestError(400, "Select a card to play.");
         }
+        const result = lobby.move(playerId, move);
         if (result.error) throw new RequestError(409, result.error);
         return send(response, 200, result);
       }

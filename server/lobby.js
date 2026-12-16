@@ -33,7 +33,9 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
     if (!member) return { room: null };
     if (!member.room) return { room: null, reason: member.reason };
     member.seen = now();
-    const { code, members } = member.room;
+    const { code, members, battle } = member.room;
+    const playerIndex = members.indexOf(member);
+    const opponent = members[1 - playerIndex];
     return {
       room: {
         code,
@@ -41,7 +43,11 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
         readyPlayers: members.filter(entry => entry.ready).map(entry => entry.username),
         youReady: member.ready,
         bothReady: members.length === 2 && members.every(entry => entry.ready),
-        battle: member.room.battle ? snapshot(member.room.battle, members.indexOf(member)) : null
+        battle: battle ? {
+          ...snapshot(battle, playerIndex),
+          opponentBack: opponent.cardBack,
+          opponentFoil: opponent.foilBack
+        } : null
       }
     };
   }
@@ -62,7 +68,15 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
       if (room.members.length === 2) return { error: "That room is full." };
     }
 
-    const member = { room, id: player.id, username: player.username, seen: now(), ready: false };
+    const member = {
+      room,
+      id: player.id,
+      username: player.username,
+      seen: now(),
+      ready: false,
+      cardBack: player.cardBack === "navy" ? "navy" : "copper",
+      foilBack: player.inventory?.some(item => item.id === "foil-back" && item.enabled) ?? false
+    };
     memberships.set(player.id, member);
     room.members.push(member);
     return status(player.id);
@@ -77,19 +91,11 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
     if (member.room.members.length !== 2) {
       return { error: "Wait for a second player before readying up." };
     }
-    if (member.room.battle) return { error: "The match already started." };
-    member.ready = ready;
-    return status(id);
-  }
-
-  function start(id, code) {
-    sweep();
-    const room = memberships.get(id)?.room;
-    if (!room || room.code !== code) return { error: "This room is no longer active." };
-    if (room.members.length !== 2 || !room.members.every(member => member.ready)) {
-      return { error: "Both players must be ready." };
+    const { room } = member;
+    if (!room.battle) {
+      member.ready = ready;
+      if (room.members.every(entry => entry.ready)) room.battle = createLiveMatch();
     }
-    room.battle ??= createLiveMatch();
     return status(id);
   }
 
@@ -124,7 +130,7 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
     return { room: null };
   }
 
-  return { enter, status, setReady, start, move, leave };
+  return { enter, status, setReady, move, leave };
 }
 
 module.exports = { createLobby };

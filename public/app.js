@@ -1,6 +1,10 @@
 const login = document.querySelector("#login-form");
 const signup = document.querySelector("#signup-form");
 const sessionNav = document.querySelector("#session-nav");
+const logoutButton = document.querySelector("#logout");
+const header = sessionNav.parentElement;
+const battleNav = document.querySelector("#battle-nav");
+const timeline = document.querySelector(".battle-timeline");
 const errorMessage = document.querySelector("#error");
 const views = document.querySelectorAll("main > section");
 const rememberKey = "card-battle-remember";
@@ -10,49 +14,63 @@ let pending = false;
 let currentView = "login";
 let lobbyRoom = null;
 let lobbyVersion = 0;
-let renderedLiveTurn = null;
+let matchMode = null;
+let activeBattle = null;
+let revealPause = false;
+let timelineMatchId = null;
+let timelineRevealCount = 0;
+const playerHand = document.querySelector("#battle-hand");
+const resultButton = document.querySelector("#show-results");
+const connectionNotice = document.querySelector("#battle-connection");
 
 function renderLobby(result) {
   lobbyVersion++;
   lobbyRoom = result.room;
+  connectionNotice.hidden = true;
+
+  if (lobbyRoom?.battle) {
+    if (currentView !== "results") updateBattle(lobbyRoom.battle, "live");
+    return;
+  }
+  if (currentView === "battle" && matchMode === "live") {
+    showResults(activeBattle?.finished ? null : result.reason || "The room closed.");
+    return;
+  }
+
   document.querySelector("#room-actions").hidden = Boolean(lobbyRoom);
   document.querySelector("#room-controls").hidden = !lobbyRoom;
   let message = result.reason || "Create a room or enter an invite code.";
+
   if (lobbyRoom) {
     document.querySelector("#room-code").textContent = lobbyRoom.code;
     const readyButton = document.querySelector("#ready-room");
     readyButton.disabled = lobbyRoom.players.length < 2;
-    readyButton.hidden = Boolean(lobbyRoom.battle);
+    readyButton.textContent = lobbyRoom.youReady ? "Cancel ready" : "Ready";
     readyButton.setAttribute("aria-pressed", String(lobbyRoom.youReady));
     const players = document.querySelector("#room-players");
     const labels = lobbyRoom.players.map(name =>
-      name + (lobbyRoom.readyPlayers.includes(name) ? " — Ready" : " — Not ready"));
+      name + (lobbyRoom.readyPlayers.includes(name) ? " - Ready" : " - Not ready"));
     if (Array.from(players.children, item => item.textContent).join("\n") !== labels.join("\n")) {
       players.replaceChildren(...labels.map(label => element("li", label)));
     }
-    message = "Mark yourself ready when you’re set.";
+    message = lobbyRoom.youReady ? "Waiting for the other player to get ready." :
+      "The match starts as soon as you are both ready.";
     if (lobbyRoom.players.length === 1) message = "Waiting for a second player.";
-    if (lobbyRoom.bothReady) message = "Both players are ready. Start the match when you’re set.";
-    if (lobbyRoom.battle) message = lobbyRoom.battle.finished ? "Match complete." : "Match in progress.";
   } else {
     document.querySelector("#copy-status").textContent = "";
   }
-  const battle = lobbyRoom?.battle;
-  document.querySelector("#start-live").hidden = !lobbyRoom?.bothReady || Boolean(battle);
-  document.querySelector("#live-table").hidden = !battle;
-  const liveTurn = battle ? battle.id + ":" + battle.turn : null;
-  if (battle && liveTurn !== renderedLiveTurn) {
-    const focusedCard = document.querySelector("#live-hand").contains(document.activeElement);
-    renderBattle(battle, "live");
-    if (focusedCard) focusLiveMove();
-  }
-  renderedLiveTurn = liveTurn;
+
   const status = document.querySelector("#room-status");
   if (status.textContent !== message) status.textContent = message;
 }
 
 async function leaveLobby() {
-  renderLobby(await request("lobby/leave", undefined, "POST"));
+  const result = await request("lobby/leave", undefined, "POST");
+  if (currentView === "lobby") renderLobby(result);
+  else {
+    lobbyVersion++;
+    lobbyRoom = null;
+  }
 }
 
 function updateRememberedUsername() {
@@ -75,6 +93,12 @@ function restoreLoginForm() {
 
 function showView(name) {
   currentView = name;
+  if (name !== "battle") revealPause = false;
+  document.body.dataset.view = name;
+  timeline.hidden = name !== "battle" || timelineRevealCount === 0;
+  const sessionHost = name === "battle" ? battleNav : header;
+  if (sessionNav.parentElement !== sessionHost) sessionHost.append(sessionNav);
+  battleNav.hidden = player === null || name !== "battle";
   for (const view of views) view.hidden = view.id !== name;
   sessionNav.hidden = player === null;
   document.querySelector("#" + name + "-title").focus();
@@ -179,72 +203,246 @@ function updateBalance() {
   document.querySelector("#balance").textContent = player.balance + " credits available";
 }
 
-function focusLiveMove() {
-  (document.querySelector("#live-hand button:not(:disabled)") ||
-    document.querySelector("#leave-room")).focus();
+function cardName(card) {
+  return card[0].toUpperCase() + card.slice(1);
 }
 
-function renderBattle(battle, mode = "battle") {
+function renderCard(slot, value, { back = "copper", foil = false, won = false, lost = false } = {}) {
+  slot.replaceChildren();
+  if (!value) return;
+
+  const played = element("div", "");
+  played.className = "played-card";
+  const face = element("div", value === "back" ? "" : cardName(value));
+  face.className = "card-face";
+  if (value === "back") {
+    face.classList.add("card-back");
+    face.dataset.color = back;
+  } else {
+    face.classList.add("revealed");
+    face.dataset.card = value;
+    face.classList.toggle("winner", won);
+    played.classList.toggle("lost", lost);
+  }
+  face.classList.toggle("foil", foil);
+  played.append(face);
+  slot.append(played);
+}
+
+function scoreText(battle) {
+  const opponent = matchMode === "live" ? "Opponent" : "Computer";
+  return "You " + battle.scores.player1 + " · " + opponent + " " + battle.scores.player2;
+}
+
+function showResults(message = null) {
+  const winner = activeBattle?.winner;
+  const outcome = winner === "player1" ? "You won and earned credits." :
+    winner === "player2" ? "You lost the match." : "The match is a draw.";
+  document.querySelector("#final-result").textContent = message || outcome;
+  document.querySelector("#final-score").textContent =
+    activeBattle?.finished ? scoreText(activeBattle) : "";
+  document.querySelector("#battle-replay").hidden = matchMode !== "computer";
+  showView("results");
+}
+
+async function slideCardToTable(button, submitMove) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return submitMove();
+
+  const start = button.getBoundingClientRect();
+  const slot = document.querySelector("#your-card").getBoundingClientRect();
+  const card = document.createElement("div");
+  card.className = "card-face card-back flying-card";
+  card.dataset.color = player.cardBack;
+  card.classList.toggle("foil", player.inventory.some(item => item.id === "foil-back" && item.enabled));
+  card.setAttribute("aria-hidden", "true");
+  Object.assign(card.style, {
+    left: start.left + "px",
+    top: start.top + "px",
+    width: start.width + "px",
+    height: start.height + "px"
+  });
+  document.body.append(card);
+  button.classList.add("card-in-flight");
+
+  try {
+    const movement = card.animate([
+      { transform: "none" },
+      { transform: "translate(" + (slot.left - start.left) + "px, " +
+        (slot.top - start.top) + "px) scale(" + slot.width / start.width + ", " +
+        slot.height / start.height + ")" }
+    ], { duration: 340, easing: "ease-in-out", fill: "forwards" });
+    await movement.finished;
+    return await submitMove();
+  } finally {
+    card.remove();
+    button.classList.remove("card-in-flight");
+  }
+}
+
+function updateTimeline(battle, opponent, waitingForReveal) {
+  const rounds = document.querySelector("#timeline-rounds");
+  if (timelineMatchId !== battle.id) {
+    timelineMatchId = battle.id;
+    timelineRevealCount = 0;
+    rounds.replaceChildren();
+  }
+
+  const visibleCount = battle.history.length - (waitingForReveal ? 1 : 0);
+  for (const reveal of battle.history.slice(timelineRevealCount, visibleCount)) {
+    let round = rounds.firstElementChild;
+    if (round?.dataset.round !== String(reveal.round)) {
+      round = document.createElement("section");
+      round.dataset.round = reveal.round;
+      round.className = "timeline-round";
+      round.append(element("h3", "Round " + reveal.round), document.createElement("ol"));
+      rounds.prepend(round);
+    }
+
+    const entry = document.createElement("li");
+    const draw = reveal.winner === "draw";
+    if (!draw) {
+      const matchup = document.createElement("div");
+      matchup.className = "timeline-matchup";
+      for (const [label, card] of [["You", reveal.you], [opponent, reveal.computer]]) {
+        const play = document.createElement("span");
+        play.className = "timeline-card";
+        play.dataset.card = card;
+        play.append(element("small", label), element("span", cardName(card)));
+        matchup.append(play);
+      }
+      entry.append(matchup);
+    }
+    const outcome = element("strong", draw ? "Draw" :
+      reveal.winner === "you" ? "You won" : opponent + " won");
+    outcome.className = "timeline-outcome";
+    outcome.dataset.result = draw ? "draw" : reveal.winner === "you" ? "win" : "loss";
+    entry.append(outcome);
+    round.querySelector("ol").prepend(entry);
+  }
+
+  timelineRevealCount = visibleCount;
+  timeline.hidden = currentView !== "battle" || visibleCount === 0;
+}
+
+function updateBattle(battle, mode, phase = null, restoreCardFocus = false) {
+  if (!phase && currentView === "battle" && activeBattle?.id === battle.id &&
+      activeBattle.turn === battle.turn) return;
+  const waitingForReveal = !phase && currentView === "battle" &&
+    Boolean(battle.reveal) && !battle.youLocked && !battle.opponentLocked;
+  const showingReveal = phase === "show";
+  const entering = currentView !== "battle";
+  const hadCardFocus = playerHand.contains(document.activeElement);
+  activeBattle = battle;
+  matchMode = mode;
+
   const live = mode === "live";
   const opponent = live ? "Opponent" : "Computer";
-  const field = name => document.querySelector("#" + mode + "-" + name);
-  const { scores, round, role, first, reveal, hand, finished, winner } = battle;
-  field("score").textContent =
-    "You " + scores.player1 + " · " + opponent + " " + scores.player2;
-  const turn = field("turn");
-  turn.textContent = finished ? "" : "Round " + round + " of 12 · You are " + role +
-    " · " + (live ? (battle.canPlay
-      ? (battle.opponentLocked ? "Opponent locked in. Choose your card." : "Choose your card first.")
-      : "Waiting for your opponent.")
-    : (first === "you" ? "Choose your card first." : "Computer locked in. Choose your card."));
+  const open = !waitingForReveal && !showingReveal && !battle.finished && (!live || battle.canPlay);
+  const reveal = showingReveal ? battle.reveal : null;
+  const cosmetic = id => player.inventory.some(item => item.id === id && item.enabled);
+  document.querySelector("#battle-title").textContent = live ? "Live Battle" : "Computer Battle";
+  document.querySelector("#opponent-label").textContent = opponent;
+  if (!waitingForReveal) {
+    document.querySelector("#battle-score").textContent = scoreText(battle);
+    const progress = document.querySelector("#battle-progress");
+    progress.value = battle.round;
+    document.querySelector("#battle-round").textContent = battle.round + " / " + progress.max;
+  }
+  const turnStatus = document.querySelector("#battle-turn");
+  turnStatus.dataset.state = open ? "ready" : "waiting";
+  turnStatus.textContent = waitingForReveal ? "Cards are in" :
+    showingReveal ? "Cards revealed" : battle.finished ? "Match complete" :
+    open ? "Choose a card" : "Waiting for your opponent";
+  updateTimeline(battle, opponent, waitingForReveal);
 
-  const result = field("result");
-  const revealText = reveal
-    ? "Round " + reveal.round + " reveal: you played " + reveal.you + ", " + opponent.toLowerCase() + " played " +
-      reveal.computer + ". " + (reveal.winner === "draw" ? "Draw." :
-        reveal.winner === "you" ? "You won the reveal." : opponent + " won the reveal.")
-    : "";
-  const outcome = winner === "player1" ? "You won and earned credits." :
-    winner === "player2" ? opponent + " wins the match." : "The match is a draw.";
-  result.textContent = finished ? outcome + " " + revealText : revealText;
+  const youWon = reveal?.winner === "you";
+  const opponentWon = Boolean(reveal && !youWon && reveal.winner !== "draw");
+  renderCard(document.querySelector("#your-card"), reveal?.you || (waitingForReveal || battle.youLocked ? "back" : null), {
+    back: player.cardBack,
+    foil: cosmetic("foil-back"),
+    won: youWon,
+    lost: opponentWon
+  });
+  const opponentLocked = waitingForReveal || battle.opponentLocked || (!phase && !live && battle.first !== "you");
+  renderCard(document.querySelector("#opponent-card"), reveal?.computer || (opponentLocked ? "back" : null), {
+    back: battle.opponentBack, foil: battle.opponentFoil,
+    won: opponentWon, lost: youWon
+  });
+  let result = "";
+  if (reveal) {
+    result = reveal.winner === "draw" ? "Draw." :
+      reveal.winner === "you" ? "You won the reveal." : opponent + " won the reveal.";
+  } else if (waitingForReveal) {
+    result = "Both cards are face down.";
+  } else if (battle.youLocked) {
+    result = "Your card is face down.";
+  } else if (opponentLocked) {
+    result = opponent + " locked in a card.";
+  }
+  document.querySelector("#battle-result").textContent = result;
 
-  const cards = field("hand");
-  cards.replaceChildren();
-  for (const [index, card] of hand.entries()) {
-    const button = element("button", card);
+  if (waitingForReveal || showingReveal) {
+    // Leave the previous hand in place until the reveal has cleared.
+    if (entering) playerHand.replaceChildren();
+    for (const card of playerHand.children) card.disabled = true;
+    resultButton.hidden = true;
+    if (entering) showView("battle");
+    revealPause = true;
+    window.setTimeout(() => {
+      if (currentView !== "battle" || activeBattle !== battle) return;
+      revealPause = false;
+      updateBattle(battle, mode, waitingForReveal ? "show" : "clear", restoreCardFocus || hadCardFocus);
+    }, waitingForReveal ? 1000 : 2200);
+    return;
+  }
+
+  playerHand.replaceChildren();
+  for (const [index, card] of battle.hand.entries()) {
+    const button = element("button", cardName(card));
     button.type = "button";
-    button.disabled = live && !battle.canPlay;
-    button.setAttribute("aria-label", "Play " + card + ", card " + (index + 1));
+    button.className = "hand-card";
+    button.dataset.card = card;
+    button.disabled = !open;
+    button.setAttribute("aria-label", "Play " + cardName(card) + ", card " + (index + 1));
     button.addEventListener("click", () => run(async () => {
       const move = { id: battle.id, turn: battle.turn, card };
-      if (live) {
-        renderLobby(await request("lobby/play", move));
-        focusLiveMove();
-        return;
-      }
-      const next = await request("computer/play", move);
-      renderBattle(next);
-      (next.finished ? document.querySelector("#battle-replay") : cards.firstElementChild)?.focus();
+      const endpoint = live ? "lobby/play" : "computer/play";
+      const result = await slideCardToTable(button, () => request(endpoint, move));
+      if (live) renderLobby(result);
+      else updateBattle(result, "computer");
     }));
-    cards.append(button);
+    playerHand.append(button);
   }
-  if (!live) document.querySelector("#battle-replay").hidden = !finished;
+
+  resultButton.hidden = !battle.finished;
+  if (entering) showView("battle");
+  else if (hadCardFocus || (restoreCardFocus && document.activeElement === document.body)) {
+    const target = battle.finished ? resultButton :
+      playerHand.querySelector("button:not(:disabled)") || document.querySelector("#battle-title");
+    target.focus();
+  }
 }
 
 async function startComputerBattle() {
-  renderBattle(await request("computer/start", undefined, "POST"));
-  showView("computer");
+  connectionNotice.hidden = true;
+  updateBattle(await request("computer/start", undefined, "POST"), "computer");
 }
 
+resultButton.addEventListener("click", () => showResults());
 document.querySelector("#battle-replay").addEventListener("click", () => run(startComputerBattle));
 
 async function openView(name) {
-  if (currentView === "computer" && name !== "computer") {
-    await request("computer/leave", undefined, "POST");
-  }
+  if (matchMode === "computer") await request("computer/leave", undefined, "POST");
+  if (lobbyRoom && (currentView === "lobby" || matchMode === "live")) await leaveLobby();
+  activeBattle = null;
+  matchMode = null;
   if (name === "computer") return startComputerBattle();
-  if (currentView === "lobby" && name !== "lobby") await leaveLobby();
-  if (name === "lobby") renderLobby(await request("lobby"));
+  if (name === "lobby") {
+    const result = await request("lobby");
+    showView("lobby");
+    renderLobby(result);
+    return;
+  }
   if (name === "login") restoreLoginForm();
   if (name === "account") {
     player = await request("account");
@@ -325,11 +523,6 @@ document.querySelector("#ready-room").addEventListener("click", () => run(async 
   renderLobby(await request("lobby/ready", { code, ready: !youReady }));
 }));
 
-document.querySelector("#start-live").addEventListener("click", () => run(async () => {
-  renderLobby(await request("lobby/start", { code: lobbyRoom.code }));
-  focusLiveMove();
-}));
-
 document.querySelector("#leave-room").addEventListener("click", () => run(async () => {
   await leaveLobby();
   document.querySelector("#create-room").focus();
@@ -337,27 +530,34 @@ document.querySelector("#leave-room").addEventListener("click", () => run(async 
 
 async function checkLobby() {
   const version = lobbyVersion;
-  if (currentView === "lobby" && lobbyRoom && !pending) {
+  const view = currentView;
+  if (lobbyRoom && !pending && !revealPause && (view === "lobby" || matchMode === "live")) {
     try {
       const result = await request("lobby");
-      if (currentView === "lobby" && lobbyVersion === version && !pending) renderLobby(result);
+      if (currentView === view && lobbyVersion === version && !pending) renderLobby(result);
     } catch {
-      if (currentView === "lobby" && lobbyVersion === version && !pending) {
-        document.querySelector("#room-status").textContent = "Connection interrupted. Retrying…";
+      if (currentView === view && lobbyVersion === version && !pending) {
+        if (view === "battle") connectionNotice.hidden = false;
+        if (view === "lobby") {
+          document.querySelector("#room-status").textContent = "Connection interrupted. Retrying.";
+        }
       }
     }
   }
-  setTimeout(checkLobby, 2000);
+  setTimeout(checkLobby, 750);
 }
 
-setTimeout(checkLobby, 2000);
+setTimeout(checkLobby, 750);
 
-document.querySelector("#logout").addEventListener("click", () => run(async () => {
+logoutButton.addEventListener("click", () => run(async () => {
   await request("logout", undefined, "POST");
   player = null;
+  matchMode = null;
+  activeBattle = null;
+  showView("login");
   renderLobby({ room: null });
   restoreLoginForm();
-  showView("login");
 }));
+
 
 restoreLoginForm();
