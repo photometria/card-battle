@@ -14,7 +14,7 @@ This game is based on the card game E-Card from the anime Kaiji: Ultimate Surviv
 - Progress that follows your account across devices
 - Disconnect handling, so a dropped match counts for neither player
 
-## Getting started
+## Run it locally
 
 You need [Node.js](https://nodejs.org) 20 or newer. There are no packages to install.
 
@@ -28,11 +28,6 @@ Then open <http://localhost:3000>.
 
 To try a Live Battle on one computer, sign in to a second account in a private window. Create a room in one window and join it with the code in the other.
 
-## Tests
-
-```bash
-npm test
-```
 
 ## Deployment
 
