@@ -86,12 +86,6 @@ test("account sessions protect and restore progression", async t => {
   });
   assert.equal(ready.status, 200);
   assert.deepEqual((await ready.json()).room.readyPlayers, ["Ada"]);
-  const both = await request("lobby/ready", {
-    cookie: opponentCookie, body: { code: room.code, ready: true }
-  });
-  assert.equal((await both.json()).room.bothReady, true);
-  const polled = await request("lobby", { cookie: firstCookie });
-  assert.deepEqual((await polled.json()).room.readyPlayers, ["Ada", "Robin"]);
   const unready = await request("lobby/ready", {
     cookie: firstCookie, body: { code: room.code, ready: false }
   });
@@ -116,15 +110,29 @@ test("account sessions protect and restore progression", async t => {
   assert.equal((await request("computer/leave", { method: "POST", cookie: firstCookie })).status, 200);
 
 
+  const listing = await request("store", { cookie: firstCookie });
+  assert.deepEqual((await listing.json()).items.map(item => item.id), ["foil-back"]);
+  assert.equal((await request("purchase", {
+    cookie: firstCookie, body: { itemId: "glow-reveal" }
+  })).status, 400);
+
   const liveRoom = await request("lobby/create", { method: "POST", cookie: firstCookie });
   const { room: { code } } = await liveRoom.json();
   assert.equal((await request("lobby/join", { cookie: opponentCookie, body: { code } })).status, 200);
-  for (const cookie of [firstCookie, opponentCookie]) {
-    assert.equal((await request("lobby/ready", { cookie, body: { code, ready: true } })).status, 200);
-  }
-  const start = await request("lobby/start", { cookie: firstCookie, body: { code } });
-  assert.equal(start.status, 200);
-  const { room: { battle: live } } = await start.json();
+  const readied = await Promise.all([firstCookie, opponentCookie].map(cookie =>
+    request("lobby/ready", { cookie, body: { code, ready: true } })));
+  for (const response of readied) assert.equal(response.status, 200);
+  const readyRooms = await Promise.all(readied.map(response => response.json()));
+  assert.equal(readyRooms.filter(({ room }) => room.battle).length, 1);
+  const firstView = await request("lobby", { cookie: firstCookie });
+  const { room: { battle: live } } = await firstView.json();
+  const secondView = await request("lobby", { cookie: opponentCookie });
+  const { room: { battle: opponentView } } = await secondView.json();
+  assert.equal(opponentView.id, live.id);
+  assert.equal(live.opponentBack, "copper");
+  assert.equal(live.opponentFoil, false);
+  assert.equal(opponentView.opponentBack, "navy");
+  assert.equal(opponentView.opponentFoil, true);
   const lock = await request("lobby/play", {
     cookie: firstCookie, body: { id: live.id, turn: live.turn, card: live.hand[0] }
   });
@@ -133,7 +141,26 @@ test("account sessions protect and restore progression", async t => {
   const { room: { battle: waitingBattle } } = await waiting.json();
   assert.equal(waitingBattle.opponentLocked, true);
   assert.equal(waitingBattle.reveal, null);
+  assert.equal(waitingBattle.opponentBack, "navy");
+  assert.equal(waitingBattle.opponentFoil, true);
+  assert.equal(waitingBattle.locked, undefined);
 
+
+  const blockedWrite = file + ".tmp";
+  fs.mkdirSync(blockedWrite);
+  const logError = t.mock.method(console, "error", () => {});
+  try {
+    const logout = await request("logout", { method: "POST", cookie: firstCookie });
+    assert.equal(logout.status, 500);
+    assert.equal(logout.headers.get("set-cookie"), null);
+    assert.equal((await request("account", { cookie: firstCookie })).status, 200);
+    const stillPlaying = await request("lobby", { cookie: opponentCookie });
+    assert.equal((await stillPlaying.json()).room.battle.id, live.id);
+    assert.equal((await (await request("account", { cookie: opponentCookie })).json()).wins, 0);
+  } finally {
+    logError.mock.restore();
+    fs.rmdirSync(blockedWrite);
+  }
 
   assert.equal((await request("logout", { method: "POST", cookie: firstCookie })).status, 200);
   assert.equal((await request("account", { cookie: firstCookie })).status, 401);

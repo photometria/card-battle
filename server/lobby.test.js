@@ -51,10 +51,11 @@ test("readiness requires two members and resets when a room closes", () => {
 function readyRoom(lobby) {
   const { room: { code } } = lobby.enter(ada);
   lobby.enter(robin, code);
-  assert.match(lobby.start(ada.id, code).error, /Both players/);
-  lobby.setReady(ada.id, code, true);
-  lobby.setReady(robin.id, code, true);
-  return lobby.start(ada.id, code).room.battle;
+  assert.equal(lobby.setReady(ada.id, code, true).room.battle, null);
+  const { room: { battle } } = lobby.setReady(robin.id, code, true);
+  assert.equal(lobby.status(ada.id).room.battle.id, battle.id);
+  assert.equal(lobby.setReady(robin.id, code, true).room.battle.id, battle.id);
+  return battle;
 }
 
 test("live players see only their own cards before reveal and complete one rewarded match", () => {
@@ -75,10 +76,15 @@ test("live players see only their own cards before reveal and complete one rewar
     const waiting = lobby.status(second.id).room.battle;
     assert.equal(waiting.opponentLocked, true);
     assert.equal(waiting.locked, undefined);
+    assert.equal(waiting.history.length, round - 1);
     assert.deepEqual(waiting.reveal, second === ada ? a.reveal : b.reveal);
     const move = { id: a.id, turn: locked.turn, card: secondCard };
     const revealed = lobby.move(second.id, move).room.battle;
     assert.equal(revealed.reveal.you, secondCard);
+    assert.equal(revealed.history.length, round);
+    const firstView = lobby.status(first.id).room.battle;
+    assert.equal(firstView.history.at(-1).you, firstCard);
+    assert.equal(firstView.history.at(-1).computer, secondCard);
     assert.equal(lobby.move(second.id, move).room.battle.turn, revealed.turn);
   }
   assert.equal(lobby.status(ada.id).room.battle.winner, "player1");

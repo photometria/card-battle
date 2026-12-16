@@ -3,8 +3,7 @@ const path = require("node:path");
 
 const WIN_REWARD = 10;
 const CATALOG = Object.freeze([
-  Object.freeze({ id: "foil-back", name: "Foil card back", price: 20 }),
-  Object.freeze({ id: "glow-reveal", name: "Reveal glow", price: 30 })
+  Object.freeze({ id: "foil-back", name: "Foil card back", price: 20 })
 ]);
 
 function createProgressionStore(filePath) {
@@ -138,6 +137,7 @@ function createProgressionStore(filePath) {
 
   function setCosmetic(playerId, itemId, enabled) {
     if (typeof enabled !== "boolean") throw new Error("Use an on or off setting.");
+    if (!CATALOG.some(item => item.id === itemId)) throw new Error("Store item not found.");
 
     const data = read();
     const player = findPlayer(data, playerId);

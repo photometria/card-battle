@@ -2,7 +2,7 @@ const { randomUUID } = require("node:crypto");
 const { createMatch, playMatchCards } = require("../game");
 
 function createLiveMatch() {
-  return { id: randomUUID(), match: createMatch(), turn: 0, locked: null, reveal: null };
+  return { id: randomUUID(), match: createMatch(), turn: 0, locked: null, history: [] };
 }
 
 function emperorIndex(match) {
@@ -18,9 +18,15 @@ function handFor(match, index) {
 }
 
 function snapshot(battle, index) {
-  const { id, turn, match, reveal, locked } = battle;
+  const { id, turn, match, locked } = battle;
   const points = [match.scores.player1, match.scores.player2];
   const other = 1 - index;
+  const history = battle.history.map(reveal => ({
+    round: reveal.round,
+    you: reveal.cards[index],
+    computer: reveal.cards[other],
+    winner: reveal.winner === null ? "draw" : reveal.winner === index ? "you" : "opponent"
+  }));
   const winner = match.winner === "draw" ? "draw" :
     match.winner === null ? null : match.winner === "player" + (index + 1) ? "player1" : "player2";
   return {
@@ -29,12 +35,11 @@ function snapshot(battle, index) {
     scores: { player1: points[index], player2: points[other] },
     first: firstIndex(match) === index ? "you" : "opponent",
     canPlay: !match.finished && (locked ? locked.index !== index : firstIndex(match) === index),
+    youLocked: locked !== null && locked.index === index,
     opponentLocked: locked !== null && locked.index !== index,
     hand: match.finished ? [] : handFor(match, index),
-    reveal: reveal && {
-      round: reveal.round, you: reveal.cards[index], computer: reveal.cards[other],
-      winner: reveal.winner === null ? "draw" : reveal.winner === index ? "you" : "opponent"
-    }
+    reveal: history.at(-1) ?? null,
+    history
   };
 }
 
@@ -62,7 +67,7 @@ function play(battle, index, move, reward) {
       winningSide === "emperor" ? emperorIndex(match) : 1 - emperorIndex(match);
     battle.match = next;
     battle.locked = null;
-    battle.reveal = { round: match.roundNumber, cards, winner };
+    battle.history.push({ round: match.roundNumber, cards, winner });
   }
   battle.turn++;
   return snapshot(battle, index);

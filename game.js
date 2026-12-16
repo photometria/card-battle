@@ -21,7 +21,6 @@ function createRound(firstSide = "emperor") {
     emperorHand: ["citizen", "citizen", "citizen", "citizen", "emperor"],
     slaveHand: ["citizen", "citizen", "citizen", "citizen", "slave"],
     firstSide,
-    plays: 0,
     finished: false
   };
 }
@@ -40,16 +39,10 @@ function playCards(round, emperorCard, slaveCard) {
 
   round.emperorHand.splice(emperorIndex, 1);
   round.slaveHand.splice(slaveIndex, 1);
-  round.plays++;
 
   const winningCard = resolveCards(emperorCard, slaveCard);
   if (winningCard === "draw") {
-    round.finished = round.plays === 3;
-
-    if (!round.finished) {
-      round.firstSide = round.firstSide === "emperor" ? "slave" : "emperor";
-    }
-
+    round.firstSide = round.firstSide === "emperor" ? "slave" : "emperor";
     return "draw";
   }
 

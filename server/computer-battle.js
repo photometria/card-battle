@@ -20,9 +20,9 @@ function createComputerBattles(store, chooseIndex = randomInt) {
   }
 
   function snapshot(battle) {
-    const { match, id, turn, reveal } = battle;
+    const { match, id, turn, history } = battle;
     return {
-      id, turn, reveal,
+      id, turn, reveal: history.at(-1) ?? null, history: [...history],
       hand: match.finished ? [] : hands(match)[0],
       role: match.emperorPlayer === "player1" ? "emperor" : "slave",
       first: computerStarts(match) ? "computer" : "you",
@@ -38,7 +38,7 @@ function createComputerBattles(store, chooseIndex = randomInt) {
     if (existing && !existing.match.finished) return snapshot(existing);
     const match = createMatch();
     const battle = {
-      id: randomUUID(), turn: 0, reveal: null, match,
+      id: randomUUID(), turn: 0, history: [], match,
       committed: computerStarts(match) ? computerChoice(match) : null
     };
     battles.set(playerId, battle);
@@ -66,7 +66,7 @@ function createComputerBattles(store, chooseIndex = randomInt) {
       store.recordWin(playerId, battle.id);
     }
     battle.match = match;
-    battle.reveal = reveal;
+    battle.history.push(reveal);
     battle.turn++;
     battle.committed = !match.finished && computerStarts(match) ? computerChoice(match) : null;
     return snapshot(battle);
