@@ -126,8 +126,10 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
     settle(memberships.get(id));
     const member = memberships.get(id);
     const room = member?.room;
+    let forfeited = false;
     if (room?.battle && !room.battle.match.finished) {
       room.forfeit = member;
+      forfeited = true;
     } else if (room?.battle) {
       const other = room.members.find(entry => entry !== member);
       const result = snapshot(room.battle, room.members.indexOf(other));
@@ -138,7 +140,7 @@ function createLobby({ now = Date.now, timeout = 20000, recordWin } = {}) {
       close(room, member.username + " left the lobby.");
     }
     memberships.delete(id);
-    return { room: null };
+    return forfeited ? { room: null, forfeited } : { room: null };
   }
 
   return { enter, status, setReady, move, leave };

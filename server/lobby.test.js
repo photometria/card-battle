@@ -98,7 +98,7 @@ test("live forfeit rewards the opponent and heartbeat expiry rewards nobody", ()
   const rewards = [];
   const lobby = createLobby({ now: () => time, timeout: 20, recordWin: (...args) => rewards.push(args) });
   const first = readyRoom(lobby);
-  lobby.leave(ada.id);
+  assert.equal(lobby.leave(ada.id).forfeited, true);
   assert.match(lobby.status(robin.id).reason, /forfeited/);
   assert.deepEqual(rewards, [[robin.id, first.id]]);
   readyRoom(lobby);

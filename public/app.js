@@ -64,6 +64,8 @@ function renderLobby(result) {
   if (status.textContent !== message) status.textContent = message;
 }
 
+const forfeitMessage = "You forfeited the match. It counts as a loss.";
+
 async function leaveLobby() {
   const result = await request("lobby/leave", undefined, "POST");
   if (currentView === "lobby") renderLobby(result);
@@ -71,6 +73,7 @@ async function leaveLobby() {
     lobbyVersion++;
     lobbyRoom = null;
   }
+  if (result.forfeited) window.alert(forfeitMessage);
 }
 
 function updateRememberedUsername() {
@@ -574,8 +577,9 @@ async function checkLobby() {
 setTimeout(checkLobby, 750);
 
 logoutButton.addEventListener("click", () => run(async () => {
-  await request("logout", undefined, "POST");
+  const result = await request("logout", undefined, "POST");
   resetSession();
+  if (result.forfeited) window.alert(forfeitMessage);
 }));
 
 

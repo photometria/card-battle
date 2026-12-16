@@ -137,11 +137,11 @@ function createServer(store, { secureCookies = false } = {}) {
 
       if (route === "POST /api/logout") {
         store.savePlayer(playerId);
-        lobby.leave(playerId);
+        const { forfeited } = lobby.leave(playerId);
         computerBattles.leave(playerId);
         sessions.delete(token);
         response.setHeader("Set-Cookie", "card_session=" + cookieOptions + "; Max-Age=0");
-        return send(response, 200, { signedOut: true });
+        return send(response, 200, { signedOut: true, forfeited });
       }
       if (route === "POST /api/computer/start") {
         if (lobby.status(playerId).room) throw new RequestError(409, "Leave your live room first.");
