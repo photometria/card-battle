@@ -144,6 +144,12 @@ function resetSession() {
   restoreLoginForm();
 }
 
+function requireFields(form) {
+  if (Array.from(new FormData(form).values()).includes("")) {
+    throw new Error("Fill in every field.");
+  }
+}
+
 async function run(action) {
   if (pending) return;
   pending = true;
@@ -151,8 +157,7 @@ async function run(action) {
   try {
     await action();
   } catch (error) {
-    errorMessage.textContent = error.message;
-    errorMessage.hidden = false;
+    window.alert(error.message);
   } finally {
     pending = false;
   }
@@ -501,6 +506,7 @@ login.addEventListener("submit", event => {
   event.preventDefault();
   run(async () => {
     updateRememberedUsername();
+    requireFields(login);
     player = await request("login", {
       username: login.elements.username.value,
       password: login.elements.password.value
@@ -513,6 +519,7 @@ login.addEventListener("submit", event => {
 signup.addEventListener("submit", event => {
   event.preventDefault();
   run(async () => {
+    requireFields(signup);
     player = await request("signup", Object.fromEntries(new FormData(signup)));
     if (login.elements.remember.checked) {
       login.elements.username.value = player.username;
